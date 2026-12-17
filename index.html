@@ -236,6 +236,9 @@ dialog h2{margin:0;font-size:30px;border-bottom:4px solid var(--red);padding-bot
 <div class="two"><label class="fld"><span>New username</span><input type="text" id="tUser" placeholder="mike" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"></label><label class="fld"><span>Starting password</span><input type="text" id="tPass" placeholder="8+ characters" autocomplete="off" spellcheck="false"></label></div>
 <div class="gmsg" id="tMsg" role="status"></div>
 <div class="dacts"><span class="sp"></span><button type="button" id="tClose">Close</button><button type="submit" class="pri" id="tAdd">Add to team</button></div></form></dialog>
+<dialog id="rdlg"><form id="rf" style="padding:20px 22px;display:grid;gap:12px"><h2 id="rTitle">Send to the shop</h2>
+<label class="fld"><span>Reason</span><textarea id="rText" placeholder="What needs to be done?" style="min-height:110px"></textarea></label>
+<div class="dacts"><span class="sp"></span><button type="button" id="rCancel">Cancel</button><button type="submit" class="pri">Send to shop</button></div></form></dialog>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="undo" hidden>Undo</button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -328,7 +331,7 @@ function rLog(){
  const hrs=l.reduce((s,x)=>s+(Number(x.hours)||0),0),cost=l.reduce((s,x)=>s+(Number(x.cost)||0),0),sms=l.reduce((s,x)=>s+(x.shopFromTs&&x.shopToTs?Math.max(0,x.shopToTs-x.shopFromTs):0),0),dms=l.reduce((s,x)=>s+(x.downFromTs&&x.downToTs?Math.max(0,x.downToTs-x.downFromTs):(downDays(x)||0)*864e5),0);
  $('#logsum').innerHTML=l.length?`<span><b>${l.length}</b>${q?'matching ':''}entries</span><span><b>${esc(hrs.toLocaleString(undefined,{maximumFractionDigits:1}))}</b>labor hours</span><span><b>${esc(cost.toLocaleString(undefined,{style:'currency',currency:'USD'}))}</b>parts cost</span><span><b>${dms?esc(durText(1,1+dms)):'0 days'}</b>total downtime</span>${sms?`<span><b>${esc(durText(1,1+sms))}</b>in the shop</span>`:''}`:'';
  const show=l.slice(0,300);
- $('#l-log').innerHTML=l.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Truck #</th><th>Work done</th><th>Type</th><th>Time down</th><th class="n">Hours</th><th class="n">Parts $</th><th>Tech</th><th></th></tr></thead><tbody>${show.map(x=>`<tr><td style="white-space:nowrap">${esc(fmtDT(x.date,x.ts))}</td><td><b>${esc(x.unit)}</b></td><td>${esc(x.work)}${x.partNum?`<br><small>Part # ${esc(x.partNum)}</small>`:''}${x.notes?`<br><small>${esc(x.notes)}</small>`:''}</td><td><span class="kd">${esc({repair:'Repair',down:'Downtime',parts:'Parts added',service:'Service',inspection:'Inspection'}[x.kind]||'')}</span></td><td style="white-space:nowrap">${downText(x)}</td><td class="n">${x.hours===''||x.hours==null?'':esc(x.hours)}</td><td class="n">${x.cost===''||x.cost==null?'':esc(Number(x.cost).toLocaleString(undefined,{style:'currency',currency:'USD'}))}</td><td>${esc(x.tech)}</td><td><button data-edit="log:${esc(x.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div>${l.length>300?'<p class="tn">Showing the latest 300. Search by truck # to narrow down.</p>':''}`:empty('log');
+ $('#l-log').innerHTML=l.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Truck #</th><th>Work done</th><th>Type</th><th>Time down</th><th class="n">Hours</th><th class="n">Parts $</th><th>Tech</th><th></th></tr></thead><tbody>${show.map(x=>`<tr><td style="white-space:nowrap">${esc(fmtDT(x.date,x.ts))}</td><td><b>${esc(x.unit)}</b></td><td>${esc(x.work)}${x.shopReason&&x.shopReason!==x.work?`<br><small>Shop: ${esc(x.shopReason)}</small>`:''}${x.partNum?`<br><small>Part # ${esc(x.partNum)}</small>`:''}${x.notes?`<br><small>${esc(x.notes)}</small>`:''}</td><td><span class="kd">${esc({repair:'Repair',down:'Downtime',parts:'Parts added',service:'Service',inspection:'Inspection'}[x.kind]||'')}</span></td><td style="white-space:nowrap">${downText(x)}</td><td class="n">${x.hours===''||x.hours==null?'':esc(x.hours)}</td><td class="n">${x.cost===''||x.cost==null?'':esc(Number(x.cost).toLocaleString(undefined,{style:'currency',currency:'USD'}))}</td><td>${esc(x.tech)}</td><td><button data-edit="log:${esc(x.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div>${l.length>300?'<p class="tn">Showing the latest 300. Search by truck # to narrow down.</p>':''}`:empty('log');
 }
 function rVendors(){
  const l=D.vendors.filter(match).sort((a,b)=>natural(a.name,b.name));
@@ -379,7 +382,7 @@ const recentAdd={};
 function logPartsIn(p,n){if(!p||!(n>0))return;const r=recentAdd[p.id],now=Date.now();let id,total;if(r&&now-r.t<120000){id=r.id;total=r.n+n}else{id=newId();total=n}recentAdd[p.id]={id,n:total,t:now};
  save('log',id,{date:today(),ts:now,unit:'',work:`Added ${total} × ${p.name||'part'} to inventory`,kind:'parts',hours:'',cost:'',tech:'',partNum:p.num||'',notes:[p.vendor?'From '+p.vendor:'',p.fits?'Fits '+p.fits:''].filter(Boolean).join(' · '),partId:p.id,qty:total})}
 function logDowntime(t){if(!t||!t.status||t.status==='up')return null;const now=Date.now(),from=valid(t.since)?t.since:today(),to=today(),fromTs=t.sinceTs||null;
- save('log',newId(),{date:to,ts:now,unit:t.unit,work:t.reason||(t.status==='shop'?'In the shop':'Truck down'),kind:'down',downFrom:from,downTo:to,downFromTs:fromTs,downToTs:now,shopFromTs:t.shopTs||null,shopToTs:t.shopTs?now:null,hours:'',cost:'',tech:'',notes:t.notes||''});return durText(fromTs,now,from,to)}
+ save('log',newId(),{date:to,ts:now,unit:t.unit,work:t.reason||(t.status==='shop'?'In the shop':'Truck down'),kind:'down',downFrom:from,downTo:to,downFromTs:fromTs,downToTs:now,shopFromTs:t.shopTs||null,shopReason:t.shopReason||'',shopToTs:t.shopTs?now:null,hours:'',cost:'',tech:'',notes:t.notes||''});return durText(fromTs,now,from,to)}
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 let cur=null;
@@ -403,11 +406,11 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.add){open(d.add)}
  else if(d.edit){const[k,id]=d.edit.split(':');open(k,id)}
- else if(d.run){const t=D.trucks.find(x=>x.id===d.run);if(t){const n=logDowntime(t);save('trucks',t.id,{...t,status:'up',reason:'',since:'',sinceTs:null,shopTs:null,eta:''});toast(n===null?`Truck #${t.unit} back running`:`Truck #${t.unit} back running. Logged ${n} of downtime in History.`)}}
+ else if(d.run){const t=D.trucks.find(x=>x.id===d.run);if(t){const n=logDowntime(t);save('trucks',t.id,{...t,status:'up',reason:'',since:'',sinceTs:null,shopTs:null,shopReason:'',eta:''});toast(n===null?`Truck #${t.unit} back running`:`Truck #${t.unit} back running. Logged ${n} of downtime in History.`)}}
  else if(d.hist){logUnit=String(d.hist).trim().toLowerCase();$('#logRange').value='2y';location.hash='log';show('log');rLog();window.scrollTo({top:0,behavior:'smooth'})}
  else if(d.shop){const t=D.trucks.find(x=>x.id===d.shop);if(t){save('trucks',t.id,{...t,status:'shop',shopTs:Date.now(),since:t.since||today(),sinceTs:t.since?(t.sinceTs||null):Date.now()});toast(`Truck #${t.unit} moved to the shop`)}}
  else if(d.down){const t=D.trucks.find(x=>x.id===d.down);if(t){open('trucks',t.id);$('#f-status').value='down';$('#dt').textContent=`Take Truck #${t.unit} down`;$('#f-reason').focus()}}
- else if(d.toshop){const t=D.trucks.find(x=>x.id===d.toshop);if(t){open('trucks',t.id);$('#f-status').value='shop';$('#dt').textContent=`Send Truck #${t.unit} to the shop`;$('#f-reason').placeholder='What needs to be done?';$('#f-reason').focus()}}
+ else if(d.toshop){const t=D.trucks.find(x=>x.id===d.toshop);if(t){rTruck=t;$('#rTitle').textContent=`Send Truck #${t.unit} to the shop`;$('#rText').value=t.reason||'';$('#rdlg').showModal();$('#rText').focus()}}
  else if(d.done){const s=D.service.find(x=>x.id===d.done);if(!s)return;const ev=Number(s.every);
   const lid=newId();save('log',lid,{date:today(),ts:Date.now(),unit:s.unit,work:s.task,kind:'service',hours:'',cost:'',tech:'',notes:s.miles?'Due at '+s.miles:''});
   if(ev>0){const n=pd(today());n.setDate(n.getDate()+ev);save('service',s.id,{...s,due:iso(n),last:today()});toast(`Logged. Next ${s.task} for unit ${s.unit} on ${fmt(iso(n))}`,()=>{save('service',s.id,s);dropLog(lid)})}
@@ -419,6 +422,9 @@ document.addEventListener('click',e=>{
 });
 $('#lowGo').addEventListener('click',()=>{$('#lowOnly').checked=true;location.hash='parts';show('parts');rParts();$('#v-parts').scrollIntoView({behavior:'smooth'})});
 $('#lowHide').addEventListener('click',()=>{hiddenKey=D.parts.filter(p=>isLow(p)&&p.ordered!=='yes').map(p=>p.id+':'+p.qty).join(',');$('#lowAlert').classList.remove('on')});
+let rTruck=null;
+$('#rCancel').addEventListener('click',()=>$('#rdlg').close());
+$('#rf').addEventListener('submit',e=>{e.preventDefault();const t=rTruck&&D.trucks.find(x=>x.id===rTruck.id);if(!t)return;const r=$('#rText').value.trim(),now=Date.now();$('#rdlg').close();save('trucks',t.id,{...t,status:'shop',reason:r||t.reason||'',shopReason:r,shopTs:now,since:t.since||today(),sinceTs:t.since?(t.sinceTs||null):now});toast(`Truck #${t.unit} moved to the shop`)});
 $('#cancel').addEventListener('click',()=>$('#dlg').close());
 $('#delBtn').addEventListener('click',()=>{const b=$('#delBtn');if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Tap again to delete';return}$('#dlg').close();remove(cur.k,cur.id)});
 $('#frm').addEventListener('submit',e=>{e.preventDefault();const o={...cur.o};delete o.sample;
@@ -428,7 +434,7 @@ $('#frm').addEventListener('submit',e=>{e.preventDefault();const o={...cur.o};de
  if(cur.k==='trucks'&&o.since&&cur.o.since&&o.since!==cur.o.since)o.sinceTs=null;
  if(cur.k==='trucks'&&o.status==='shop'&&cur.o.status!=='shop')o.shopTs=Date.now();
  if(cur.k==='trucks'&&o.status==='down')o.shopTs=null;
- if(cur.k==='trucks'&&o.status==='up'){o.since='';o.sinceTs=null;o.shopTs=null;o.eta=''}
+ if(cur.k==='trucks'&&o.status==='up'){o.since='';o.sinceTs=null;o.shopTs=null;o.shopReason='';o.eta=''}
  if(cur.k==='trucks'&&o.status!=='up'&&!o.since){o.since=today();o.sinceTs=Date.now()}
  if(cur.k==='parts'){const added=Number(o.qty||0)-Number(cur.o.qty||0);if(added>0)logPartsIn({...o,id:cur.id},added)}
  $('#dlg').close();save(cur.k,cur.id,o)});
