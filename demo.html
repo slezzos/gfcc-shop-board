@@ -169,7 +169,7 @@ body.locked .tabs,body.locked main{display:none}body:not(.locked) #gate{display:
 @media(max-width:600px){.sv{grid-template-columns:minmax(0,1fr);gap:8px}.sv .acts button{flex:1}}
 </style>
   <section class="view" id="v-service" role="tabpanel" aria-labelledby="t-service" hidden>
-    <div class="bar"><h2>Upcoming service</h2><input type="search" placeholder="Search service" data-q aria-label="Search service"><button type="button" id="calBtn">Phone calendar</button><button class="pri" data-add="service">Add service</button></div>
+    <div class="bar"><h2>Upcoming service</h2><input type="search" placeholder="Search service" data-q aria-label="Search service"><button class="pri" data-add="service">Add service</button></div>
     <ul class="svl" id="l-service"></ul>
   </section>
 
@@ -225,8 +225,7 @@ dialog h2{margin:0;font-size:30px;border-bottom:4px solid var(--red);padding-bot
 .fld textarea{min-height:80px;resize:vertical}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .dacts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
-.pcalc{margin:0;color:var(--mut)}.pcalc b{color:var(--ink)}
-.calrow{display:grid;gap:6px;justify-items:start}.calrow small{color:var(--mut);line-height:1.4}.abtn{display:inline-flex;align-items:center;min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;font-weight:600;text-decoration:none}.abtn.pri{background:var(--red);border-color:var(--red);color:#fff}.calcopy{display:flex;gap:8px;width:100%}.calcopy input{flex:1;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--bg);font-size:14px}.dacts .sp{margin-left:auto}
+.pcalc{margin:0;color:var(--mut)}.pcalc b{color:var(--ink)}.dacts .sp{margin-left:auto}
 .del{color:var(--redt)}
 .rsvc{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:10px}.rsvc b{font-size:14px}.rsvc label{display:flex;gap:10px;align-items:center;min-height:40px;font-size:15px}.rsvc input{width:20px;height:20px;accent-color:var(--red);flex:none}.rsvc small{color:var(--mut)}
 #tlist li{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 0;border-bottom:1px solid var(--line)}#tlist li span{flex:1;overflow-wrap:anywhere}#tlist small{color:var(--mut)}#tlist li input{flex:1 1 140px;min-height:40px;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--bg);font-size:16px}#tlist button{min-height:40px}
@@ -241,11 +240,6 @@ dialog h2{margin:0;font-size:30px;border-bottom:4px solid var(--red);padding-bot
 <div class="two"><label class="fld"><span>New username</span><input type="text" id="tUser" placeholder="mike" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"></label><label class="fld"><span>Starting password</span><input type="text" id="tPass" placeholder="8+ characters" autocomplete="off" spellcheck="false"></label></div>
 <div class="gmsg" id="tMsg" role="status"></div>
 <div class="dacts"><span class="sp"></span><button type="button" id="tClose">Close</button><button type="submit" class="pri" id="tAdd">Add to team</button></div></form></dialog>
-<dialog id="cdlg"><div style="padding:20px 22px;display:grid;gap:12px"><h2>Service on your phone calendar</h2>
-<p class="tn" style="margin:0">Add this once and every service due shows up in your phone's calendar. Overdue service shows on today until it's marked done. When service is added, changed or marked done here, the calendar updates on its own.</p>
-<div id="cBody" style="display:grid;gap:14px"></div>
-<div class="gmsg" id="cMsg" role="status"></div>
-<div class="dacts"><span class="sp"></span><button type="button" id="cClose">Close</button></div></div></dialog>
 <dialog id="rdlg"><form id="rf" style="padding:20px 22px;display:grid;gap:12px"><h2 id="rTitle">Send to the shop</h2>
 <label class="fld"><span>Reason</span><textarea id="rText" placeholder="What needs to be done?" style="min-height:110px"></textarea></label>
 <div id="rSvc" class="rsvc" hidden></div>
@@ -566,41 +560,6 @@ async function teamCall(body){const {data,error}=await sb.functions.invoke('shop
 const tmsg=(t,err)=>{const m=$('#tMsg');m.textContent=t;m.classList.toggle('err',!!err)};
 function rTeam(){const mine=(me.email||'').toLowerCase();$('#tlist').innerHTML=team.map(m=>{const u=!!m.username;return `<li data-e="${esc(m.email)}"><span><b>${esc(m.username||m.email)}</b> <small>${m.role==='owner'?'Owner':'Member'}</small></span>${m.email===mine?'<small>You</small>':`${u?`<button type="button" data-pw="${esc(m.email)}">Reset password</button>`:''}<button type="button" class="del" data-rm="${esc(m.email)}">Remove</button>`}</li>`}).join('')}
 async function reloadTeam(){const {data}=await sb.from('shop_members').select('email,role,username').order('role',{ascending:false}).order('email');team=data||team;rTeam()}
-// ---- Phone calendar: a private, auto-updating feed of service due ----
-const CAL_FN=SB_URL+'/functions/v1/shop-calendar?k=';
-let calTok='';
-const calMsg=(t,err)=>{const m=$('#cMsg');m.textContent=t;m.classList.toggle('err',!!err)};
-const newTok=()=>[...crypto.getRandomValues(new Uint8Array(20))].map(b=>b.toString(16).padStart(2,'0')).join('');
-function rCal(){
- const owner=(team.find(m=>m.email===(me&&me.email||'').toLowerCase())||{}).role==='owner';
- if(!calTok){$('#cBody').innerHTML='';return}
- const https=CAL_FN+calTok,webcal=https.replace(/^https:/,'webcal:'),google='https://calendar.google.com/calendar/r?cid='+encodeURIComponent(webcal);
- $('#cBody').innerHTML=`<div class="calrow"><b>iPhone</b><a class="abtn pri" href="${esc(webcal)}">Add to iPhone calendar</a><small>Tap it, then tap <b>Subscribe</b>, then <b>Add</b>.</small></div>
-<div class="calrow"><b>Android (Google Calendar)</b><a class="abtn" href="${esc(google)}" target="_blank" rel="noopener">Add to Google Calendar</a><small>Tap it and tap <b>Add</b>. Then in the Google Calendar app open <b>Settings</b>, tap <b>Shop board - service due</b> and turn on <b>Sync</b>. Google checks for changes a few times a day, so it can lag.</small></div>
-<div class="calrow"><b>Any other calendar</b><div class="calcopy"><input type="text" readonly id="cLink" value="${esc(https)}" aria-label="Calendar link"><button type="button" id="cCopy">Copy</button></div></div>
-<p class="tn" style="margin:0">Keep this link to yourself. Anyone who has it can see the service list, but they can't change anything.</p>
-${owner?`<div class="calrow"><button type="button" class="del" id="cNew">Make a new link</button><small>Turns off the old link on every phone. Anyone using it will need to add the calendar again.</small></div>`:''}`;
-}
-async function openCal(){
- calMsg('');$('#cBody').innerHTML='';$('#cdlg').showModal();
- if(window.__resetDemo){calMsg('This is the demo, so there is no real calendar link here. On your shop board this gives you buttons to add the service calendar to an iPhone or Google Calendar.');return}
- calMsg('Getting your link…');
- let {data,error}=await sb.from('shop_calendar').select('token').eq('id',1).maybeSingle();
- if(!error&&!data){const t=newTok();const r=await sb.from('shop_calendar').insert({id:1,token:t});
-  if(!r.error)data={token:t};else ({data,error}=await sb.from('shop_calendar').select('token').eq('id',1).maybeSingle())}
- if(error||!data){calMsg('Could not get the calendar link'+(error?': '+error.message:'. Ask the owner to open this once to turn it on.'),true);return}
- calTok=data.token;calMsg('');rCal();
-}
-$('#calBtn').addEventListener('click',openCal);
-$('#cClose').addEventListener('click',()=>$('#cdlg').close());
-$('#cBody').addEventListener('click',async e=>{
- if(e.target.closest('#cCopy')){const i=$('#cLink');try{await navigator.clipboard.writeText(i.value);calMsg('Link copied.')}catch(_){i.select();calMsg('Press and hold the link to copy it.')}return}
- const b=e.target.closest('#cNew');if(!b)return;
- if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Tap again to turn off the old link';return}
- b.disabled=true;const t=newTok();const {error}=await sb.from('shop_calendar').update({token:t,updated_at:new Date().toISOString()}).eq('id',1);
- if(error){calMsg('Could not make a new link: '+error.message,true);b.disabled=false;return}
- calTok=t;rCal();calMsg('New link made. The old one no longer works, so add the calendar again on each phone.');
-});
 $('#teamBtn').addEventListener('click',()=>{tmsg('');rTeam();$('#tdlg').showModal();reloadTeam()});
 $('#tClose').addEventListener('click',()=>$('#tdlg').close());
 $('#tf').addEventListener('submit',async e=>{e.preventDefault();const username=$('#tUser').value.trim().toLowerCase(),password=$('#tPass').value;
