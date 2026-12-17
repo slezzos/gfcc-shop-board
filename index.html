@@ -224,6 +224,7 @@ dialog h2{margin:0;font-size:30px;border-bottom:4px solid var(--red);padding-bot
 .fld textarea{min-height:80px;resize:vertical}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .dacts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.pcalc{margin:0;color:var(--mut)}.pcalc b{color:var(--ink)}
 .calrow{display:grid;gap:6px;justify-items:start}.calrow small{color:var(--mut);line-height:1.4}.abtn{display:inline-flex;align-items:center;min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;font-weight:600;text-decoration:none}.abtn.pri{background:var(--red);border-color:var(--red);color:#fff}.calcopy{display:flex;gap:8px;width:100%}.calcopy input{flex:1;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--bg);font-size:14px}.dacts .sp{margin-left:auto}
 .del{color:var(--redt)}
 .rsvc{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:10px}.rsvc b{font-size:14px}.rsvc label{display:flex;gap:10px;align-items:center;min-height:40px;font-size:15px}.rsvc input{width:20px;height:20px;accent-color:var(--red);flex:none}.rsvc small{color:var(--mut)}
@@ -269,13 +270,14 @@ const ST={up:'Running',down:'Down',shop:'In shop'};
 const F={
  trucks:[['unit','Truck #','text',1],['kind','Type (make, model, mixer, dump…)','text'],['status','Status','select',0,Object.entries(ST)],['reason','What’s wrong','text'],['since','Down since','date'],['eta','Expected back','date'],['notes','Notes','textarea']],
  service:[['unit','Truck','truck',1],['task','Service','text',1],['due','Due date','date',1],['miles','Due at miles / hours','text'],['every','Repeat every (days)','number'],['notes','Notes','textarea']],
- parts:[['name','Part','text',1],['num','Part #','text'],['fits','Fits (trucks or equipment)','text'],['qty','On hand','number'],['min','Reorder at','number'],['ordered','Status','select',0,[['','In stock / not ordered'],['yes','On order']]],['vendor','Purchase from','text'],['notes','Notes','textarea']],
+ parts:[['name','Part','text',1],['num','Part #','text'],['fits','Fits (trucks or equipment)','text'],['qty','On hand','number'],['min','Reorder at','number'],['price','Price each ($)','number'],['ordered','Status','select',0,[['','In stock / not ordered'],['yes','On order']]],['vendor','Purchase from','text'],['notes','Notes','textarea']],
  log:[['date','Date','date',1],['unit','Truck #','text',0],['work','Work done','text',1],['partNum','Part #(s) used','text'],['kind','Type','select',0,[['repair','Repair'],['down','Downtime'],['parts','Parts added'],['service','Service'],['inspection','Inspection']]],['downFrom','Down from','date'],['downTo','Back running','date'],['hours','Labor hours','number'],['cost','Parts cost ($)','number'],['tech','Tech','text'],['notes','Notes','textarea']],
  vendors:[['name','Vendor','text',1],['supplies','What they supply','text'],['contact','Contact person','text'],['phone','Phone','tel'],['email','Email','email'],['notes','Notes (hours, location, account rep…)','textarea']]};
 const NAME={trucks:'truck',service:'service',jobs:'work order',parts:'part',log:'log entry',vendors:'vendor'};
 let hiddenKey='';
+const money=n=>Number(n||0).toLocaleString(undefined,{style:'currency',currency:'USD'});
 const isLow=p=>p.min!==''&&p.min!=null&&Number(p.qty||0)<=Number(p.min);
-const SKIP={id:1,upd:1,date:1,since:1,eta:1,due:1,opened:1,downFrom:1,downTo:1,sample:1,partId:1,last:1};
+const SKIP={price:1,id:1,upd:1,date:1,since:1,eta:1,due:1,opened:1,downFrom:1,downTo:1,sample:1,partId:1,last:1};
 const squash=v=>String(v).toLowerCase().replace(/[^a-z0-9]/g,'');
 const match=o=>{if(!q)return true;const hay=Object.entries(o).filter(([k])=>!SKIP[k]).map(([,v])=>String(v).toLowerCase()).join(' \u0001 ');if(hay.includes(q))return true;const sq=squash(q);return !!sq&&squash(hay).includes(sq)};
 
@@ -317,7 +319,7 @@ function rService(){
 }
 function rParts(){
  const l=D.parts.filter(p=>(!$('#lowOnly').checked||isLow(p))&&match(p)).sort((a,b)=>isLow(b)-isLow(a)||natural(a.name,b.name));
- $('#l-parts').innerHTML=l.length?`<div class="scroll"><table class="stack"><thead><tr><th>Part</th><th>Part #</th><th>Fits</th><th>Purchase from</th><th class="n">On hand</th><th class="n">Reorder at</th><th>Status</th><th></th></tr></thead><tbody>${l.map(p=>{const lo=isLow(p);return `<tr class="${lo?'low':''}"><td><b>${esc(p.name)}</b>${p.notes?`<br><small>${esc(p.notes)}</small>`:''}</td><td class="pn">${esc(p.num)}</td><td>${esc(p.fits)}</td><td>${esc(p.vendor)}</td><td class="n"><span class="qtyc"><button aria-label="One less ${esc(p.name)}" data-dec="${esc(p.id)}">−</button><span class="qty">${esc(Number(p.qty||0))}</span><button aria-label="One more ${esc(p.name)}" data-inc="${esc(p.id)}">+</button></span></td><td class="n">${esc(p.min??'')}</td><td>${p.ordered==='yes'?'<span class="tag">On order</span>':lo?'<span class="tag lo">Reorder</span>':'<span class="tag">OK</span>'}</td><td><button data-edit="parts:${esc(p.id)}">Edit</button></td></tr>`}).join('')}</tbody></table></div>`:empty('parts');
+ $('#l-parts').innerHTML=l.length?`<div class="scroll"><table class="stack"><thead><tr><th>Part</th><th>Part #</th><th>Fits</th><th>Purchase from</th><th class="n">On hand</th><th class="n">Reorder at</th><th class="n">Price each</th><th>Status</th><th></th></tr></thead><tbody>${l.map(p=>{const lo=isLow(p);return `<tr class="${lo?'low':''}"><td><b>${esc(p.name)}</b>${p.notes?`<br><small>${esc(p.notes)}</small>`:''}</td><td class="pn">${esc(p.num)}</td><td>${esc(p.fits)}</td><td>${esc(p.vendor)}</td><td class="n"><span class="qtyc"><button aria-label="One less ${esc(p.name)}" data-dec="${esc(p.id)}">−</button><span class="qty">${esc(Number(p.qty||0))}</span><button aria-label="One more ${esc(p.name)}" data-inc="${esc(p.id)}">+</button></span></td><td class="n">${esc(p.min??'')}</td><td class="n">${Number(p.price)>0?`${esc(money(p.price))}${Number(p.qty)>0?`<br><small>${esc(money(Number(p.price)*Number(p.qty)))} on hand</small>`:''}`:''}</td><td>${p.ordered==='yes'?'<span class="tag">On order</span>':lo?'<span class="tag lo">Reorder</span>':'<span class="tag">OK</span>'}</td><td><button data-edit="parts:${esc(p.id)}">Edit</button></td></tr>`}).join('')}</tbody></table></div>`:empty('parts');
 }
 function rJobs(){
  const pr={high:0,normal:1,low:2};
@@ -389,13 +391,15 @@ async function remove(k,id){
 }
 const dropLog=id=>dropSilently('log',id);
 const recentAdd={};
-function logPartsIn(p,n){if(!p||!(n>0))return;const r=recentAdd[p.id],now=Date.now();let id,total;if(r&&now-r.t<120000){id=r.id;total=r.n+n}else{id=newId();total=n}recentAdd[p.id]={id,n:total,t:now};
- save('log',id,{date:today(),ts:now,unit:'',work:`Added ${total} × ${p.name||'part'} to inventory`,kind:'parts',hours:'',cost:'',tech:'',partNum:p.num||'',notes:[p.vendor?'From '+p.vendor:'',p.fits?'Fits '+p.fits:''].filter(Boolean).join(' · '),partId:p.id,qty:total})}
+function logPartsIn(p,n){if(!p||!(n>0))return;const r=recentAdd[p.id],now=Date.now();let id,total;if(r&&now-r.t<120000){id=r.id;total=r.n+n}else{id=newId();total=n}recentAdd[p.id]={id,n:total,t:now};const pr=Number(p.price)>0?Number(p.price):0;
+ save('log',id,{date:today(),ts:now,unit:'',work:`Added ${total} × ${p.name||'part'} to inventory`,kind:'parts',hours:'',cost:pr?Math.round(total*pr*100)/100:'',tech:'',partNum:p.num||'',notes:[pr?money(pr)+' each':'',p.vendor?'From '+p.vendor:'',p.fits?'Fits '+p.fits:''].filter(Boolean).join(' · '),partId:p.id,qty:total,price:pr||''})}
 function logDowntime(t){if(!t||!t.status||t.status==='up')return null;const now=Date.now(),from=valid(t.since)?t.since:today(),to=today(),fromTs=t.sinceTs||null;
  save('log',newId(),{date:to,ts:now,unit:t.unit,work:t.reason||(t.status==='shop'?'In the shop':'Truck down'),kind:'down',downFrom:from,downTo:to,downFromTs:fromTs,downToTs:now,shopFromTs:t.shopTs||null,shopReason:t.shopReason||'',shopToTs:t.shopTs?now:null,hours:'',cost:'',tech:'',notes:t.notes||''});return durText(fromTs,now,from,to)}
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 let cur=null;
+function pCalc(o0){const el=$('#pCalc');if(!el)return;const qv=Number($('#f-qty').value)||0,pr=Number($('#f-price').value)||0,add=qv-(Number(o0.qty)||0);
+ el.innerHTML=pr?`${add>0?`Adding <b>${add} × ${esc(money(pr))} = ${esc(money(add*pr))}</b>, logged in History as parts cost. `:''}${qv} on hand = ${esc(money(qv*pr))}`:'Enter a price for one and it is remembered. Adding more later works out the total for you.'}
 function open(k,id){
  const o=id?D[k].find(x=>x.id===id):{};if(id&&!o)return;
  cur={k,id:id||newId(),o:o||{}};
@@ -405,10 +409,10 @@ function open(k,id){
  const f=F[k].map(([n,l,t,req,opts])=>{if(hidden(n))return '';const v=cur.o[n]??(id?'':(defs[n]??''));const a=`name="${n}" id="f-${n}"${req?' required':''}`;
   const inp=t==='truck'?`<select ${a}><option value="">Choose a truck</option>${[...new Set([...D.trucks.map(x=>String(x.unit)),...(v?[String(v)]:[])])].sort(natural).map(u=>`<option value="${esc(u)}"${String(v)===u?' selected':''}>Truck #${esc(u)}${(D.trucks.find(x=>String(x.unit)===u)||{}).kind?' · '+esc(D.trucks.find(x=>String(x.unit)===u).kind):''}</option>`).join('')}</select>`:t==='select'?`<select ${a}>${opts.map(([ov,ol])=>`<option value="${esc(ov)}"${String(v)===ov?' selected':''}>${esc(ol)}</option>`).join('')}</select>`:t==='textarea'?`<textarea ${a}>${esc(v)}</textarea>`:`<input type="${t}" ${a} value="${esc(v)}"${t==='number'?' inputmode="decimal" min="0" step="any"':''}>`;
   return `<label class="fld" for="f-${n}"><span>${esc(l)}${req?' *':''}</span>${inp}</label>`});
- const pairs={trucks:[['since','eta']],service:[['due','every']],jobs:[['priority','status'],['opened','tech']],parts:[['qty','min'],['num','vendor']],log:[['date','kind'],['downFrom','downTo'],['hours','cost']],vendors:[['phone','email']]}[k];
+ const pairs={trucks:[['since','eta']],service:[['due','every']],jobs:[['priority','status'],['opened','tech']],parts:[['qty','min'],['price','ordered'],['num','vendor']],log:[['date','kind'],['downFrom','downTo'],['hours','cost']],vendors:[['phone','email']]}[k];
  let html=f.join('');
  for(const[a,b]of pairs){const ia=F[k].findIndex(x=>x[0]===a),ib=F[k].findIndex(x=>x[0]===b);if(!f[ia]||!f[ib])continue;html=html.replace(f[ib],'').replace(f[ia],`<div class="two">${f[ia]}${f[ib]}</div>`)}
- $('#fields').innerHTML=html+(k==='parts'?`<datalist id="vendorList">${D.vendors.map(v=>`<option value="${esc(v.name)}">`).join('')}</datalist>`:'');if(k==='parts')$('#f-vendor').setAttribute('list','vendorList');
+ $('#fields').innerHTML=html+(k==='parts'?`<p class="tn pcalc" id="pCalc" aria-live="polite"></p><datalist id="vendorList">${D.vendors.map(v=>`<option value="${esc(v.name)}">`).join('')}</datalist>`:'');if(k==='parts'){$('#f-vendor').setAttribute('list','vendorList');const c=()=>pCalc(cur.o);$('#f-qty').addEventListener('input',c);$('#f-price').addEventListener('input',c);c()}
  if(k==='trucks'&&!id){}
  $('#dlg').showModal();
 }
