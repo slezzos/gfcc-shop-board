@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop board</title>
+<meta name="description" content="Shop board for trucks, service, work orders, inventory, history and vendors.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working shop board, blunt and readable from across the bay.
+   IDEA: the whiteboard by the shop door: what's down, what's due, what's low.
+   PICTURE: the board itself: three big red counts that are also the tabs, then the live list.
+   COLOUR and TYPE: company black and red on white (black at night); Barlow Condensed headings, Barlow text.
+   LAYOUT: black header band with counts, one working list below, dialog for edits. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c0c0c);--card:light-dark(#ffffff,#171717);--ink:light-dark(#111111,#f1f1f1);--mut:light-dark(#5c5c5c,#a3a3a3);--line:light-dark(#dcdcdc,#2c2c2c);--red:#d71920;--redt:light-dark(#c4141b,#ff4d4f);--blk:#0b0b0b;--soft:light-dark(#fbeaea,#2a1212)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big,.unit{font-family:"Barlow Condensed",Barlow,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.pri{background:var(--red);border-color:var(--red);color:#fff}
+.wrap{max-width:1240px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="locked">
+
+<style>
+.top{background:var(--blk);color:#fff;padding:22px max(5vw,16px) 0;border-bottom:6px solid var(--red)}
+.brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand svg{flex:none}
+h1{margin:0;font-size:clamp(32px,5vw,46px);line-height:1.05;letter-spacing:.01em}
+.me{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:#bdbdbd}.me button{background:transparent;color:#fff;border-color:#444;min-height:40px}
+[hidden]{display:none!important}
+body.locked .tabs,body.locked main{display:none}body:not(.locked) #gate{display:none}
+.brand p{margin:0;color:#bdbdbd;font-size:15px;flex-basis:100%}
+.tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:22px}
+@media(max-width:900px){.tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.tab{border-radius:8px}.tabs{margin-bottom:6px}}
+.tab{all:unset;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-start;text-align:left;padding:14px 16px 16px;background:#1a1a1a;border-radius:8px 8px 0 0;border-top:4px solid transparent}
+.tab:focus-visible{outline:3px solid #fff;outline-offset:-3px}
+.tab[aria-selected=true]{background:var(--bg);color:var(--ink);border-top-color:var(--red)}
+.big{display:block;font-size:clamp(40px,8vw,72px);line-height:1;font-weight:700;color:#ff3b3b}
+.tab[aria-selected=true] .big{color:var(--redt)}
+.big.zero{color:#7a7a7a}.big.info{color:#fff}.tab[aria-selected=true] .big.info{color:var(--ink)}
+.tab b{display:block;font-size:17px}.tab small{display:block;font-size:13px;color:#9a9a9a}
+.tab[aria-selected=true] small{color:var(--mut)}
+@media(max-width:600px){.tab{padding:10px 10px 12px}.tab b{font-size:15px}.tab small{display:none}}
+</style>
+<header class="top"><div class="wrap">
+  <div class="brand">
+    <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="#d71920"/><path d="M27.5 10.5a7 7 0 0 0-8.6 8.9L10.6 27.7a3 3 0 1 0 4.2 4.2l8.3-8.3a7 7 0 0 0 8.9-8.6l-4.3 4.3-3.8-.9-.9-3.8z" fill="#fff"/></svg>
+    <h1>Shop board</h1>
+    <div class="me" id="meBar" hidden><span id="who"></span><button id="teamBtn" hidden>Team</button><button id="outBtn">Sign out</button></div>
+    <p>Trucks down, service coming up, and parts on the shelf, in one place for the shop.</p>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Board sections">
+    <button class="tab" role="tab" id="t-trucks" data-v="trucks"><span class="big" id="n-trucks">–</span><b>Trucks down</b><small id="s-trucks">Loading…</small></button>
+    <button class="tab" role="tab" id="t-shop" data-v="shop"><span class="big" id="n-shop">–</span><b>In shop</b><small id="s-shop">Loading…</small></button>
+    <button class="tab" role="tab" id="t-service" data-v="service"><span class="big" id="n-service">–</span><b>Service due</b><small id="s-service">Loading…</small></button>
+    <button class="tab" role="tab" id="t-parts" data-v="parts"><span class="big" id="n-parts">–</span><b>Inventory <span class="badge" id="b-parts" hidden></span></b><small id="s-parts">Loading…</small></button>
+    <button class="tab" role="tab" id="t-log" data-v="log"><span class="big" id="n-log">–</span><b>History</b><small id="s-log">Loading…</small></button>
+    <button class="tab" role="tab" id="t-vendors" data-v="vendors"><span class="big" id="n-vendors">–</span><b>Vendors</b><small id="s-vendors">Loading…</small></button>
+  </nav>
+</div></header>
+
+<style>
+.band{padding:24px max(5vw,16px) 56px}
+.alert{display:none;align-items:center;gap:14px;flex-wrap:wrap;background:var(--red);color:#fff;padding:12px 16px;border-radius:8px;margin-bottom:18px}
+.alert.on{display:flex}.alert svg{flex:none}.alert div{flex:1 1 300px}.alert b{font-size:17px}.alert p{margin:2px 0 0;font-size:15px}
+.alert button{background:#fff;color:#111;border-color:#fff}.alert .x{background:transparent;color:#fff;border-color:#ffffff80}
+.badge{display:inline-block;vertical-align:middle;margin-left:6px;background:var(--red);color:#fff;font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px}
+.note{display:none;align-items:center;gap:12px;flex-wrap:wrap;background:var(--soft);border-left:5px solid var(--red);padding:10px 14px;border-radius:6px;margin-bottom:18px}
+.note.on{display:flex}.note span{flex:1 1 260px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.bar h2{margin:0 auto 0 0;font-size:32px;line-height:1.05}
+.bar select{min-height:44px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card);font-size:16px;font-weight:600}
+.bar input[type=search]{min-height:44px;border:1px solid var(--line);border-radius:6px;padding:0 12px;background:var(--card);width:min(260px,100%);font-size:16px}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:500}
+.chk input{width:20px;height:20px;accent-color:var(--red)}
+.empty{grid-column:1/-1;border:2px dashed var(--line);border-radius:10px;padding:32px 20px;text-align:center;color:var(--mut)}
+.view[hidden]{display:none}
+</style>
+<style>
+#gate{padding:clamp(28px,6vw,72px) max(5vw,16px)}
+.gbox{max-width:420px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-top:6px solid var(--red);border-radius:12px;padding:24px 22px;display:grid;gap:14px}
+.gbox h2{margin:0;font-size:32px;line-height:1.05}
+.gbox p{margin:0;color:var(--mut)}
+.gmsg{min-height:1.5em;font-weight:600}.gmsg.err{color:var(--redt)}
+.linkb{background:none;border:0;color:var(--redt);text-decoration:underline;padding:0;min-height:36px;font-weight:600}
+</style>
+<section id="gate"><div class="gbox">
+  <div id="gLogin">
+    <form id="lf" style="display:grid;gap:14px">
+      <h2 id="gTitle">Sign in</h2>
+      <p id="gSub">Use the username and password the owner gave you.</p>
+      <label class="fld"><span>Username</span><input type="text" id="lEmail" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+      <label class="fld"><span>Password</span><input type="password" id="lPass" autocomplete="current-password" required></label>
+      <div class="gmsg" id="gMsg" role="status"></div>
+      <button type="submit" class="pri" id="lGo">Sign in</button>
+      <button type="button" class="linkb" id="lForgot" style="justify-self:start">Forgot your password?</button>
+    </form>
+  </div>
+  <div id="gNew" hidden>
+    <form id="nf" style="display:grid;gap:14px">
+      <h2>Set a new password</h2>
+      <label class="fld"><span>New password (8+ characters)</span><input type="password" id="nPass" autocomplete="new-password" minlength="8" required></label>
+      <div class="gmsg" id="nMsg" role="status"></div>
+      <button type="submit" class="pri">Save password</button>
+    </form>
+  </div>
+  <div id="gDenied" hidden style="display:grid;gap:14px">
+    <h2>Not on the team yet</h2>
+    <p>You're signed in as <b id="dEmail"></b>, but that account isn't on the shop team. Ask the owner to add it under Team, then reload this page.</p>
+    <button id="dOut">Sign out</button>
+  </div>
+  <div id="gWait" hidden><p>Loading…</p></div>
+</div></section>
+
+<main class="band"><div class="wrap">
+  <div class="alert" id="lowAlert" role="alert"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 1 21h22L12 2z" fill="#fff"/><path d="M11 9h2v6h-2zm0 8h2v2h-2z" fill="#d71920"/></svg><div><b id="lowTitle"></b><p id="lowList"></p></div><button id="lowGo">See low stock</button><button class="x" id="lowHide">Hide</button></div>
+  <div class="note" id="sample"><span>The board has example entries so you can see how it works. Edit them into your real trucks and parts, or clear them all.</span><button id="clearSamples">Clear examples</button></div>
+  <div class="note" id="offline"><span id="offmsg">Not connected to saved data. Changes here last only until the page closes.</span></div>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.tk{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.tk header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.unit{font-size:30px;font-weight:700;line-height:1}
+.pill{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;border:1.5px solid var(--line);white-space:nowrap}
+.s-down{border:2px solid var(--red)}.s-down .pill{background:var(--red);border-color:var(--red);color:#fff}
+.s-shop{border-left:6px solid var(--red)}.s-shop .pill{border-color:var(--red);color:var(--redt)}
+.kind{color:var(--mut);font-size:15px}
+.why{margin:2px 0;font-weight:600}
+.tk dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0;font-size:15px}
+.tk dt{color:var(--mut)}.tk dd{margin:0;white-space:nowrap}
+.tk .hist{align-self:flex-start;min-height:32px;font-size:14px;padding:0}
+.chip{min-height:44px;border-radius:99px;background:var(--red);border-color:var(--red);color:#fff}
+.tk .acts{display:flex;gap:8px;margin-top:auto;padding-top:8px;flex-wrap:wrap}
+.tk .acts button{flex:1 1 auto;white-space:nowrap}.tk .acts button.pri[data-shop]{flex-basis:100%}
+.tn{font-size:14px;color:var(--mut);margin:0}
+</style>
+  <section class="view" id="v-trucks" role="tabpanel" aria-labelledby="t-trucks">
+    <div class="bar"><h2>Trucks</h2><label class="chk"><input type="checkbox" id="downOnly"> Down only</label><input type="search" placeholder="Search trucks" data-q aria-label="Search trucks"><button class="pri" data-add="trucks">Add truck</button></div>
+    <div class="grid" id="l-trucks"></div>
+  </section>
+
+  <section class="view" id="v-shop" role="tabpanel" aria-labelledby="t-shop" hidden>
+    <div class="bar"><h2>In the shop</h2><input type="search" placeholder="Search trucks in the shop" data-q aria-label="Search trucks in the shop"></div>
+    <div class="grid" id="l-shop"></div>
+  </section>
+
+<style>
+.svl{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.sv{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.when b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:28px;line-height:1;white-space:nowrap}
+.when small{font-size:14px;color:var(--mut);white-space:nowrap}
+.sv.over .when b,.sv.over .when small{color:var(--redt);font-weight:700}
+.sv.over{background:linear-gradient(90deg,var(--soft),transparent 60%)}
+.sv.soon .when small{color:var(--redt)}
+.what b{display:block;font-size:17px}.what span{color:var(--mut);font-size:15px}
+.what p{margin:4px 0 0;font-size:15px}
+.sv .acts{display:flex;gap:8px}
+@media(max-width:600px){.sv{grid-template-columns:minmax(0,1fr);gap:8px}.sv .acts button{flex:1}}
+</style>
+  <section class="view" id="v-service" role="tabpanel" aria-labelledby="t-service" hidden>
+    <div class="bar"><h2>Upcoming service</h2><input type="search" placeholder="Search service" data-q aria-label="Search service"><button class="pri" data-add="service">Add service</button></div>
+    <ul class="svl" id="l-service"></ul>
+  </section>
+
+<style>
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;white-space:nowrap;font-size:13px;color:var(--mut);font-weight:600;padding:8px 10px;border-bottom:2px solid var(--ink)}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.low td:first-child{border-left:5px solid var(--red)}
+tr.low .qty{color:var(--redt);font-weight:700}
+.qtyc{display:inline-flex;align-items:center;gap:6px}
+.qtyc button{min-width:40px;padding:0;min-height:40px}
+.qty{min-width:2.5ch;display:inline-block;text-align:right;font-size:17px}
+.tag{font-size:13px;font-weight:600;white-space:nowrap}.tag.lo{color:var(--redt)}
+.pn{font-family:ui-monospace,Menlo,monospace;font-size:14px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td.n{text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}tr.low td:first-child{border-left:0}tr.low{border-left:5px solid var(--red);padding-left:10px}}
+</style>
+  <section class="view" id="v-parts" role="tabpanel" aria-labelledby="t-parts" hidden>
+    <div class="bar"><h2>Inventory</h2><label class="chk"><input type="checkbox" id="lowOnly"> Low stock only</label><input type="search" placeholder="Search inventory" data-q aria-label="Search inventory"><button class="pri" data-add="parts">Add part</button></div>
+    <div id="l-parts"></div>
+  </section>
+
+<style>
+.pr{font-family:"Barlow Condensed",sans-serif;font-size:15px;font-weight:700;padding:2px 10px;border-radius:4px;white-space:nowrap;border:1.5px solid var(--line)}
+.pr.high{background:var(--red);border-color:var(--red);color:#fff}.pr.normal{border-color:var(--ink)}
+.sv.job .when b{font-size:30px}
+.stx{font-weight:600}.stx.parts{color:var(--redt)}
+.sum{display:flex;gap:28px;flex-wrap:wrap;margin:0 0 14px;font-size:15px;color:var(--mut)}.sum b{color:var(--ink);font-size:20px;font-family:"Barlow Condensed",sans-serif;margin-right:4px}
+.kd{font-size:13px;font-weight:600;color:var(--mut);white-space:nowrap}
+.vg .tk{gap:4px}.vg .unit{font-size:26px}.vg a{color:var(--redt);font-weight:600}
+</style>
+
+  <section class="view" id="v-log" role="tabpanel" aria-labelledby="t-log" hidden>
+    <div class="bar"><h2>Work history</h2><button type="button" class="chip" id="logUnitChip" hidden></button><select id="logRange" aria-label="Show history from"><option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="6m">Last 6 months</option><option value="1y">Last year</option><option value="2y">Last 2 years</option></select><input type="search" placeholder="Search truck #, part #, work, tech" data-q aria-label="Search history"><button class="pri" data-add="log">Log work</button></div>
+    <div class="sum" id="logsum"></div>
+    <div id="l-log"></div>
+  </section>
+
+  <section class="view" id="v-vendors" role="tabpanel" aria-labelledby="t-vendors" hidden>
+    <div class="bar"><h2>Vendors and suppliers</h2><input type="search" placeholder="Search vendors" data-q aria-label="Search vendors"><button class="pri" data-add="vendors">Add vendor</button></div>
+    <div class="grid vg" id="l-vendors"></div>
+  </section>
+</div></main>
+
+<style>
+dialog{border:0;border-radius:12px;padding:0;width:min(520px,94vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0008}
+dialog::backdrop{background:#000a}
+dialog form{padding:20px 22px;display:grid;gap:12px}
+dialog h2{margin:0;font-size:30px;border-bottom:4px solid var(--red);padding-bottom:6px}
+.fld{display:grid;gap:4px}.fld span{font-size:14px;font-weight:600}
+.fld input,.fld select,.fld textarea{min-height:44px;border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--bg);font-size:16px;width:100%}
+.fld textarea{min-height:80px;resize:vertical}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dacts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}.dacts .sp{margin-left:auto}
+.del{color:var(--redt)}
+#tlist li{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 0;border-bottom:1px solid var(--line)}#tlist li span{flex:1;overflow-wrap:anywhere}#tlist small{color:var(--mut)}#tlist li input{flex:1 1 140px;min-height:40px;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--bg);font-size:16px}#tlist button{min-height:40px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--blk);color:#fff;border-left:5px solid var(--red);border-radius:8px;padding:8px 8px 8px 16px;display:none;align-items:center;gap:12px;max-width:92vw;z-index:9}
+.toast.on{display:flex}.toast button{background:transparent;color:#fff;border-color:#555}
+</style>
+<dialog id="dlg"><form id="frm" method="dialog"><h2 id="dt">Edit</h2><div id="fields" style="display:grid;gap:12px"></div>
+<div class="dacts"><button type="button" class="del" id="delBtn">Delete</button><span class="sp"></span><button type="button" id="cancel">Cancel</button><button type="submit" class="pri">Save</button></div></form></dialog>
+<dialog id="tdlg"><form id="tf" style="padding:20px 22px;display:grid;gap:12px" autocomplete="off"><h2>Shop team</h2>
+<p class="tn" style="margin:0">Pick a username and a starting password for each person, then give them both. They sign in with those, no email needed.</p>
+<ul id="tlist" style="list-style:none;margin:0;padding:0;border-top:1px solid var(--line)"></ul>
+<div class="two"><label class="fld"><span>New username</span><input type="text" id="tUser" placeholder="mike" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"></label><label class="fld"><span>Starting password</span><input type="text" id="tPass" placeholder="8+ characters" autocomplete="off" spellcheck="false"></label></div>
+<div class="gmsg" id="tMsg" role="status"></div>
+<div class="dacts"><span class="sp"></span><button type="button" id="tClose">Close</button><button type="submit" class="pri" id="tAdd">Add to team</button></div></form></dialog>
+<div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="undo" hidden>Undo</button></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date());
+const pd=s=>{const[a,b,c]=String(s).split('-').map(Number);return new Date(a,b-1,c)};
+const valid=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'');
+const days=s=>valid(s)?Math.round((pd(s)-pd(today()))/864e5):null;
+const fmt=s=>valid(s)?pd(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:pd(s).getFullYear()===new Date().getFullYear()?undefined:'numeric'}):'';
+const natural=(a,b)=>String(a||'').localeCompare(String(b||''),undefined,{numeric:true});
+const D={trucks:[],service:[],jobs:[],parts:[],log:[],vendors:[]};const loaded={trucks:false,service:false,parts:false,log:false,vendors:false};
+const PR={high:'High',normal:'Normal',low:'Low'},JS={open:'Not started',progress:'Working on it',parts:'Waiting on parts'};
+let view='trucks',q='';
+const ST={up:'Running',down:'Down',shop:'In shop'};
+const F={
+ trucks:[['unit','Truck #','text',1],['kind','Type (make, model, mixer, dump…)','text'],['status','Status','select',0,Object.entries(ST)],['reason','What’s wrong','text'],['since','Down since','date'],['eta','Expected back','date'],['notes','Notes','textarea']],
+ service:[['unit','Truck','truck',1],['task','Service','text',1],['due','Due date','date',1],['miles','Due at miles / hours','text'],['every','Repeat every (days)','number'],['notes','Notes','textarea']],
+ parts:[['name','Part','text',1],['num','Part #','text'],['fits','Fits (trucks or equipment)','text'],['qty','On hand','number'],['min','Reorder at','number'],['ordered','Status','select',0,[['','In stock / not ordered'],['yes','On order']]],['vendor','Purchase from','text'],['notes','Notes','textarea']],
+ log:[['date','Date','date',1],['unit','Truck #','text',0],['work','Work done','text',1],['partNum','Part #(s) used','text'],['kind','Type','select',0,[['repair','Repair'],['down','Downtime'],['parts','Parts added'],['service','Service'],['inspection','Inspection']]],['downFrom','Down from','date'],['downTo','Back running','date'],['hours','Labor hours','number'],['cost','Parts cost ($)','number'],['tech','Tech','text'],['notes','Notes','textarea']],
+ vendors:[['name','Vendor','text',1],['supplies','What they supply','text'],['contact','Contact person','text'],['phone','Phone','tel'],['email','Email','email'],['notes','Notes (hours, location, account rep…)','textarea']]};
+const NAME={trucks:'truck',service:'service',jobs:'work order',parts:'part',log:'log entry',vendors:'vendor'};
+let hiddenKey='';
+const isLow=p=>p.min!==''&&p.min!=null&&Number(p.qty||0)<=Number(p.min);
+const SKIP={id:1,upd:1,date:1,since:1,eta:1,due:1,opened:1,downFrom:1,downTo:1,sample:1,partId:1,last:1};
+const squash=v=>String(v).toLowerCase().replace(/[^a-z0-9]/g,'');
+const match=o=>{if(!q)return true;const hay=Object.entries(o).filter(([k])=>!SKIP[k]).map(([,v])=>String(v).toLowerCase()).join(' \u0001 ');if(hay.includes(q))return true;const sq=squash(q);return !!sq&&squash(hay).includes(sq)};
+
+function counts(){
+ const dn=D.trucks.filter(t=>t.status==='down').length,sh=D.trucks.filter(t=>t.status==='shop').length;
+ const over=D.service.filter(s=>days(s.due)<0).length,soon=D.service.filter(s=>{const d=days(s.due);return d!==null&&d>=0&&d<=14}).length;
+ const low=D.parts.filter(isLow).length,ord=D.parts.filter(p=>p.ordered==='yes').length;
+ const set=(k,n,s)=>{const e=$('#n-'+k);e.textContent=loaded[k]?n:'–';e.classList.toggle('zero',!n);$('#s-'+k).textContent=loaded[k]?s:'Loading…'};
+ set('trucks',dn,`${dn} down · ${D.trucks.length} truck${D.trucks.length===1?'':'s'} total`);
+ {const e=$('#n-shop');e.textContent=loaded.trucks?sh:'–';e.classList.toggle('zero',!sh);$('#s-shop').textContent=loaded.trucks?(sh===1?'1 truck being worked on':`${sh} trucks being worked on`):'Loading…'}
+ set('service',over+soon,`${over} overdue · ${soon} in next 14 days`);
+ set('parts',D.parts.length,`parts tracked · ${ord} on order`);
+ {const e=$('#n-parts');e.classList.remove('zero');e.classList.add('info');const b=$('#b-parts');b.hidden=!(loaded.parts&&low);b.textContent=low+' low'}
+ const need=D.parts.filter(p=>isLow(p)&&p.ordered!=='yes').sort((a,b)=>Number(a.qty||0)-Number(b.qty||0)),key=need.map(p=>p.id+':'+p.qty).join(',');
+ const al=$('#lowAlert');al.classList.toggle('on',!!need.length&&key!==hiddenKey);
+ if(need.length){$('#lowTitle').textContent=need.length===1?'1 part is low and not on order':`${need.length} parts are low and not on order`;
+  $('#lowList').textContent=need.slice(0,5).map(p=>`${p.name}: ${Number(p.qty||0)} left (reorder at ${p.min})`).join(' · ')+(need.length>5?` · and ${need.length-5} more`:'')}
+ const hi=D.jobs.filter(j=>j.priority==='high').length,wp=D.jobs.filter(j=>j.status==='parts').length;
+ set('log',D.log.length,'work and parts logged');
+ set('vendors',D.vendors.length,'suppliers and shops');
+ for(const k of['log','vendors']){const e=$('#n-'+k);e.classList.remove('zero');e.classList.add('info')}
+ $('#sample').classList.toggle('on',[...D.trucks,...D.service,...D.parts].some(o=>o.sample));
+}
+function card(t){const st=ST[t.status]?t.status:'up',d=days(t.since);return `<article class="tk s-${st}"><header><span class="unit">${esc(t.unit)}</span><span class="pill">${ST[st]}</span></header>${t.kind?`<div class="kind">${esc(t.kind)}</div>`:''}${st!=='up'?`${t.reason?`<p class="why">${esc(t.reason)}</p>`:''}<dl>${t.since?`<dt>Down since</dt><dd>${esc(fmtDT(t.since,t.sinceTs))}${d!==null&&d<=0?` (${-d} day${d===-1?'':'s'})`:''}</dd>`:''}${st==='shop'&&t.shopTs&&!(t.sinceTs&&Math.abs(t.shopTs-t.sinceTs)<60000)?`<dt>In shop since</dt><dd>${esc(fmtDT('',t.shopTs))}</dd>`:''}<dt>Back</dt><dd>${esc(fmt(t.eta)||'Not set')}</dd></dl>`:''}${t.notes?`<p class="tn">${esc(t.notes)}</p>`:''}<button type="button" class="linkb hist" data-hist="${esc(t.unit)}">See truck history</button>${(()=>{const n=D.jobs.filter(j=>String(j.unit).trim().toLowerCase()===String(t.unit).trim().toLowerCase()).length;return n?`<p class="tn"><b>${n}</b> open work order${n>1?'s':''}</p>`:''})()}<div class="acts">${st==='down'?`<button class="pri" data-shop="${esc(t.id)}">Move to shop</button>`:''}${st!=='up'?`<button data-run="${esc(t.id)}">Mark running</button>`:`<button data-down="${esc(t.id)}">Take down</button><button data-shop="${esc(t.id)}">In shop</button>`}<button data-edit="trucks:${esc(t.id)}">Edit</button></div></article>`}
+function rTrucks(){
+ const rank={down:0,shop:1,up:2};
+ const l=D.trucks.filter(t=>(!$('#downOnly').checked||t.status==='down')&&match(t)).sort((a,b)=>(rank[a.status]??2)-(rank[b.status]??2)||natural(a.unit,b.unit));
+ $('#l-trucks').innerHTML=l.length?l.map(card).join(''):empty('trucks');
+}
+function rShop(){
+ const l=D.trucks.filter(t=>t.status==='shop'&&match(t)).sort((a,b)=>String(a.since||'').localeCompare(String(b.since||''))||natural(a.unit,b.unit));
+ $('#l-shop').innerHTML=l.length?l.map(card).join(''):`<div class="empty">${!loaded.trucks?'Loading…':D.trucks.some(t=>t.status==='shop')?'Nothing matches.':'No trucks in the shop right now. Tap <b>Move to shop</b> on a truck that\u2019s down to send it here.'}</div>`;
+}
+function rService(){
+ const l=D.service.filter(match).sort((a,b)=>String(a.due||'9').localeCompare(String(b.due||'9'))||natural(a.unit,b.unit));
+ $('#l-service').innerHTML=l.length?l.map(s=>{const d=days(s.due),c=d===null?'':d<0?'over':d<=14?'soon':'';const rel=d===null?'No date':d<0?`${-d} day${d===-1?'':'s'} overdue`:d===0?'Due today':d===1?'Tomorrow':`In ${d} days`;
+ return `<li class="sv ${c}"><div class="when"><b>${esc(fmt(s.due)||'—')}</b><small>${rel}</small></div><div class="what"><b>${esc(s.task)}</b><span>Truck #${esc(s.unit)}${s.miles?' · at '+esc(s.miles):''}${Number(s.every)>0?' · every '+esc(s.every)+' days':''}</span>${s.notes?`<p>${esc(s.notes)}</p>`:''}</div><div class="acts"><button class="pri" data-done="${esc(s.id)}">Done</button><button data-edit="service:${esc(s.id)}">Edit</button></div></li>`}).join(''):`<li>${empty('service')}</li>`;
+}
+function rParts(){
+ const l=D.parts.filter(p=>(!$('#lowOnly').checked||isLow(p))&&match(p)).sort((a,b)=>isLow(b)-isLow(a)||natural(a.name,b.name));
+ $('#l-parts').innerHTML=l.length?`<div class="scroll"><table class="stack"><thead><tr><th>Part</th><th>Part #</th><th>Fits</th><th>Purchase from</th><th class="n">On hand</th><th class="n">Reorder at</th><th>Status</th><th></th></tr></thead><tbody>${l.map(p=>{const lo=isLow(p);return `<tr class="${lo?'low':''}"><td><b>${esc(p.name)}</b>${p.notes?`<br><small>${esc(p.notes)}</small>`:''}</td><td class="pn">${esc(p.num)}</td><td>${esc(p.fits)}</td><td>${esc(p.vendor)}</td><td class="n"><span class="qtyc"><button aria-label="One less ${esc(p.name)}" data-dec="${esc(p.id)}">−</button><span class="qty">${esc(Number(p.qty||0))}</span><button aria-label="One more ${esc(p.name)}" data-inc="${esc(p.id)}">+</button></span></td><td class="n">${esc(p.min??'')}</td><td>${p.ordered==='yes'?'<span class="tag">On order</span>':lo?'<span class="tag lo">Reorder</span>':'<span class="tag">OK</span>'}</td><td><button data-edit="parts:${esc(p.id)}">Edit</button></td></tr>`}).join('')}</tbody></table></div>`:empty('parts');
+}
+function rJobs(){
+ const pr={high:0,normal:1,low:2};
+ const l=D.jobs.filter(match).sort((a,b)=>(pr[a.priority]??1)-(pr[b.priority]??1)||String(a.opened||'').localeCompare(String(b.opened||'')));
+ $('#l-jobs').innerHTML=l.length?l.map(j=>{const p=PR[j.priority]?j.priority:'normal',s=JS[j.status]?j.status:'open',d=days(j.opened);
+ return `<li class="sv job"><div class="when"><b>${esc(j.unit)}</b><span class="pr ${p}">${PR[p]}</span></div><div class="what"><b>${esc(j.problem)}</b><span><span class="stx ${s}">${JS[s]}</span>${j.opened?` · opened ${esc(fmt(j.opened))}${d!==null&&d<0?` (${-d}d)`:''}`:''}${j.tech?' · '+esc(j.tech):''}${Number(j.hours)>0?' · '+esc(j.hours)+' hrs':''}</span>${j.notes?`<p>${esc(j.notes)}</p>`:''}</div><div class="acts"><button class="pri" data-close="${esc(j.id)}">Close job</button><button data-edit="jobs:${esc(j.id)}">Edit</button></div></li>`}).join(''):`<li>${empty('jobs')}</li>`;
+}
+const fmtT=ms=>new Date(ms).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+const fmtDT=(d,ms)=>ms?`${fmt(iso(new Date(ms)))}, ${fmtT(ms)}`:fmt(d);
+const durText=(a,b,fa,fb)=>{if(a&&b){const ms=Math.max(0,b-a),dd=Math.floor(ms/864e5),hh=Math.floor(ms%864e5/36e5);if(dd>=1)return `${dd} day${dd===1?'':'s'}${hh?`, ${hh} hr${hh===1?'':'s'}`:''}`;if(hh>=1)return `${hh} hr${hh===1?'':'s'}`;return `${Math.max(1,Math.round(ms/6e4))} min`}const n=valid(fa)&&valid(fb)?Math.max(0,Math.round((pd(fb)-pd(fa))/864e5)):null;return n===null?'':dayWord(n)};
+const downDays=x=>valid(x.downFrom)&&valid(x.downTo)?Math.max(0,Math.round((pd(x.downTo)-pd(x.downFrom))/864e5)):null;
+const dayWord=n=>n===0?'less than a day':n===1?'1 day':n+' days';
+const downText=x=>{const t=durText(x.downFromTs,x.downToTs,x.downFrom,x.downTo);if(!t)return '';let h=`${esc(fmtDT(x.downFrom,x.downFromTs))} – ${esc(fmtDT(x.downTo,x.downToTs))}<br><small>Out of service ${esc(t)}</small>`;
+ if(x.shopFromTs&&x.shopToTs){const st=durText(x.shopFromTs,x.shopToTs),wait=x.downFromTs&&x.shopFromTs-x.downFromTs>=60000;h+=`<br><small>In shop ${esc(st)}${wait?` (from ${esc(fmtDT('',x.shopFromTs))}, waited ${esc(durText(x.downFromTs,x.shopFromTs))})`:''}</small>`}return h};
+let logUnit='';
+function rangeStart(){const d=pd(today()),v=($('#logRange')||{}).value||'30d';if(v==='30d')d.setDate(d.getDate()-30);else if(v==='90d')d.setDate(d.getDate()-90);else if(v==='6m')d.setMonth(d.getMonth()-6);else if(v==='1y')d.setFullYear(d.getFullYear()-1);else d.setFullYear(d.getFullYear()-2);return iso(d)}
+function rLog(){
+ const since=rangeStart();
+ const chip=$('#logUnitChip');chip.hidden=!logUnit;chip.textContent=logUnit?`Truck #${logUnit.toUpperCase()} only  ✕`:'';
+ const l=D.log.filter(x=>String(x.date||'')>=since&&(!logUnit||String(x.unit||'').trim().toLowerCase()===logUnit)&&match(x)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.ts||b.upd||0)-(a.ts||a.upd||0));
+ const hrs=l.reduce((s,x)=>s+(Number(x.hours)||0),0),cost=l.reduce((s,x)=>s+(Number(x.cost)||0),0),sms=l.reduce((s,x)=>s+(x.shopFromTs&&x.shopToTs?Math.max(0,x.shopToTs-x.shopFromTs):0),0),dms=l.reduce((s,x)=>s+(x.downFromTs&&x.downToTs?Math.max(0,x.downToTs-x.downFromTs):(downDays(x)||0)*864e5),0);
+ $('#logsum').innerHTML=l.length?`<span><b>${l.length}</b>${q?'matching ':''}entries</span><span><b>${esc(hrs.toLocaleString(undefined,{maximumFractionDigits:1}))}</b>labor hours</span><span><b>${esc(cost.toLocaleString(undefined,{style:'currency',currency:'USD'}))}</b>parts cost</span><span><b>${dms?esc(durText(1,1+dms)):'0 days'}</b>total downtime</span>${sms?`<span><b>${esc(durText(1,1+sms))}</b>in the shop</span>`:''}`:'';
+ const show=l.slice(0,300);
+ $('#l-log').innerHTML=l.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Truck #</th><th>Work done</th><th>Type</th><th>Time down</th><th class="n">Hours</th><th class="n">Parts $</th><th>Tech</th><th></th></tr></thead><tbody>${show.map(x=>`<tr><td style="white-space:nowrap">${esc(fmtDT(x.date,x.ts))}</td><td><b>${esc(x.unit)}</b></td><td>${esc(x.work)}${x.partNum?`<br><small>Part # ${esc(x.partNum)}</small>`:''}${x.notes?`<br><small>${esc(x.notes)}</small>`:''}</td><td><span class="kd">${esc({repair:'Repair',down:'Downtime',parts:'Parts added',service:'Service',inspection:'Inspection'}[x.kind]||'')}</span></td><td style="white-space:nowrap">${downText(x)}</td><td class="n">${x.hours===''||x.hours==null?'':esc(x.hours)}</td><td class="n">${x.cost===''||x.cost==null?'':esc(Number(x.cost).toLocaleString(undefined,{style:'currency',currency:'USD'}))}</td><td>${esc(x.tech)}</td><td><button data-edit="log:${esc(x.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div>${l.length>300?'<p class="tn">Showing the latest 300. Search by truck # to narrow down.</p>':''}`:empty('log');
+}
+function rVendors(){
+ const l=D.vendors.filter(match).sort((a,b)=>natural(a.name,b.name));
+ $('#l-vendors').innerHTML=l.length?l.map(v=>`<article class="tk"><span class="unit">${esc(v.name)}</span>${v.supplies?`<div class="kind">${esc(v.supplies)}</div>`:''}<dl>${v.contact?`<dt>Contact</dt><dd>${esc(v.contact)}</dd>`:''}${v.phone?`<dt>Phone</dt><dd><a href="tel:${esc(String(v.phone).replace(/[^\d+]/g,''))}">${esc(v.phone)}</a></dd>`:''}${v.email?`<dt>Email</dt><dd style="white-space:normal;overflow-wrap:anywhere">${esc(v.email)}</dd>`:''}</dl>${v.notes?`<p class="tn">${esc(v.notes)}</p>`:''}<div class="acts"><button data-edit="vendors:${esc(v.id)}">Edit</button></div></article>`).join(''):empty('vendors');
+}
+function empty(k){
+ if(!loaded[k])return `<div class="empty">Loading…</div>`;
+ const all=D[k].length;
+ return `<div class="empty">${all?(k==='log'&&!q?'Nothing logged in this time range. Pick a longer range above.':'Nothing matches.'):{trucks:'No trucks yet. Add your units to start tracking which are down.',service:'Nothing scheduled. Add oil changes, inspections and other service as it comes due.',jobs:'No open work orders. Start one when a driver reports a problem.',parts:'No parts yet. Add what’s on the shelf and set a reorder level.',log:'No history yet. Finished service and trucks put back in service land here automatically.',vendors:'No vendors yet. Add your parts houses, tire shop and dealer.'}[k]}</div>`;
+}
+function render(){counts();rTrucks();rShop();rService();rParts();rLog();rVendors()}
+
+function show(v){
+ const VIEWS=['trucks','shop',...Object.keys(F).filter(k=>k!=='trucks')];if(!VIEWS.includes(v))v='trucks';view=v;
+ for(const k of VIEWS){$('#v-'+k).hidden=k!==v;$('#t-'+k).setAttribute('aria-selected',k===v)}
+ const s=$('#v-'+v+' [data-q]');q=(s.value||'').trim().toLowerCase();
+}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.v;show(b.dataset.v)}));
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+show(location.hash.slice(1));
+document.querySelectorAll('[data-q]').forEach(i=>i.addEventListener('input',()=>{q=i.value.trim().toLowerCase();render()}));
+$('#downOnly').addEventListener('change',rTrucks);$('#lowOnly').addEventListener('change',rParts);
+try{const v=localStorage.getItem('shopLogRange');if(v&&$('#logRange option[value="'+v+'"]'))$('#logRange').value=v}catch(_){}
+$('#logUnitChip').addEventListener('click',()=>{logUnit='';rLog()});
+$('#logRange').addEventListener('change',()=>{try{localStorage.setItem('shopLogRange',$('#logRange').value)}catch(_){}rLog()});
+
+let tt,undoFn=null;
+function toast(m,u){$('#tmsg').textContent=m;undoFn=u||null;$('#undo').hidden=!u;$('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),u?7000:3500)}
+$('#undo').addEventListener('click',()=>{if(undoFn)undoFn();undoFn=null;$('#toast').classList.remove('on')});
+
+function putLocal(k,id,data){if(!D[k])return;const i=D[k].findIndex(x=>x.id===id),r={...data,id};i<0?D[k].push(r):D[k][i]=r;render()}
+function dropLocal(k,id){if(!D[k])return;D[k]=D[k].filter(x=>x.id!==id);render()}
+async function save(k,id,o){
+ const clean={...o,upd:Date.now()};delete clean.id;putLocal(k,id,clean);
+ const {error}=await sb.from('shop_items').upsert({col:k,id,data:clean});
+ if(error){toast('Could not save: '+error.message);loadAll()}
+}
+async function dropSilently(k,id){
+ dropLocal(k,id);const {error}=await sb.from('shop_items').delete().eq('col',k).eq('id',id);
+ if(error){toast('Could not update: '+error.message);loadAll()}
+}
+async function remove(k,id){
+ const old=D[k].find(x=>x.id===id);await dropSilently(k,id);
+ if(old)toast(`Deleted ${NAME[k]} ${old.unit||old.name||''}`,()=>save(k,id,old));
+}
+const dropLog=id=>dropSilently('log',id);
+const recentAdd={};
+function logPartsIn(p,n){if(!p||!(n>0))return;const r=recentAdd[p.id],now=Date.now();let id,total;if(r&&now-r.t<120000){id=r.id;total=r.n+n}else{id=newId();total=n}recentAdd[p.id]={id,n:total,t:now};
+ save('log',id,{date:today(),ts:now,unit:'',work:`Added ${total} × ${p.name||'part'} to inventory`,kind:'parts',hours:'',cost:'',tech:'',partNum:p.num||'',notes:[p.vendor?'From '+p.vendor:'',p.fits?'Fits '+p.fits:''].filter(Boolean).join(' · '),partId:p.id,qty:total})}
+function logDowntime(t){if(!t||!t.status||t.status==='up')return null;const now=Date.now(),from=valid(t.since)?t.since:today(),to=today(),fromTs=t.sinceTs||null;
+ save('log',newId(),{date:to,ts:now,unit:t.unit,work:t.reason||(t.status==='shop'?'In the shop':'Truck down'),kind:'down',downFrom:from,downTo:to,downFromTs:fromTs,downToTs:now,shopFromTs:t.shopTs||null,shopToTs:t.shopTs?now:null,hours:'',cost:'',tech:'',notes:t.notes||''});return durText(fromTs,now,from,to)}
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+let cur=null;
+function open(k,id){
+ const o=id?D[k].find(x=>x.id===id):{};if(id&&!o)return;
+ cur={k,id:id||newId(),o:o||{}};
+ $('#dt').textContent=(id?'Edit ':'Add ')+NAME[k];$('#delBtn').hidden=!id;$('#delBtn').textContent='Delete';$('#delBtn').dataset.sure='';
+ const defs={trucks:{status:'up'},jobs:{priority:'normal',status:'open',opened:today()},log:{date:today(),kind:'repair'}}[k]||{};
+ const hidden=n=>(!id&&k==='log'&&n==='date')||(k==='trucks'&&n==='since'&&!(cur.o.status&&cur.o.status!=='up'));
+ const f=F[k].map(([n,l,t,req,opts])=>{if(hidden(n))return '';const v=cur.o[n]??(id?'':(defs[n]??''));const a=`name="${n}" id="f-${n}"${req?' required':''}`;
+  const inp=t==='truck'?`<select ${a}><option value="">Choose a truck</option>${[...new Set([...D.trucks.map(x=>String(x.unit)),...(v?[String(v)]:[])])].sort(natural).map(u=>`<option value="${esc(u)}"${String(v)===u?' selected':''}>Truck #${esc(u)}${(D.trucks.find(x=>String(x.unit)===u)||{}).kind?' · '+esc(D.trucks.find(x=>String(x.unit)===u).kind):''}</option>`).join('')}</select>`:t==='select'?`<select ${a}>${opts.map(([ov,ol])=>`<option value="${esc(ov)}"${String(v)===ov?' selected':''}>${esc(ol)}</option>`).join('')}</select>`:t==='textarea'?`<textarea ${a}>${esc(v)}</textarea>`:`<input type="${t}" ${a} value="${esc(v)}"${t==='number'?' inputmode="decimal" min="0" step="any"':''}>`;
+  return `<label class="fld" for="f-${n}"><span>${esc(l)}${req?' *':''}</span>${inp}</label>`});
+ const pairs={trucks:[['since','eta']],service:[['due','every']],jobs:[['priority','status'],['opened','tech']],parts:[['qty','min'],['num','vendor']],log:[['date','kind'],['downFrom','downTo'],['hours','cost']],vendors:[['phone','email']]}[k];
+ let html=f.join('');
+ for(const[a,b]of pairs){const ia=F[k].findIndex(x=>x[0]===a),ib=F[k].findIndex(x=>x[0]===b);if(!f[ia]||!f[ib])continue;html=html.replace(f[ib],'').replace(f[ia],`<div class="two">${f[ia]}${f[ib]}</div>`)}
+ $('#fields').innerHTML=html+(k==='parts'?`<datalist id="vendorList">${D.vendors.map(v=>`<option value="${esc(v.name)}">`).join('')}</datalist>`:'');if(k==='parts')$('#f-vendor').setAttribute('list','vendorList');
+ if(k==='trucks'&&!id){}
+ $('#dlg').showModal();
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.add){open(d.add)}
+ else if(d.edit){const[k,id]=d.edit.split(':');open(k,id)}
+ else if(d.run){const t=D.trucks.find(x=>x.id===d.run);if(t){const n=logDowntime(t);save('trucks',t.id,{...t,status:'up',reason:'',since:'',sinceTs:null,shopTs:null,eta:''});toast(n===null?`Truck #${t.unit} back running`:`Truck #${t.unit} back running. Logged ${n} of downtime in History.`)}}
+ else if(d.hist){logUnit=String(d.hist).trim().toLowerCase();$('#logRange').value='2y';location.hash='log';show('log');rLog();window.scrollTo({top:0,behavior:'smooth'})}
+ else if(d.shop){const t=D.trucks.find(x=>x.id===d.shop);if(t){save('trucks',t.id,{...t,status:'shop',shopTs:Date.now(),since:t.since||today(),sinceTs:t.since?(t.sinceTs||null):Date.now()});toast(`Truck #${t.unit} moved to the shop`)}}
+ else if(d.down){const t=D.trucks.find(x=>x.id===d.down);if(t){open('trucks',t.id);$('#f-status').value='down';$('#f-reason').focus()}}
+ else if(d.done){const s=D.service.find(x=>x.id===d.done);if(!s)return;const ev=Number(s.every);
+  const lid=newId();save('log',lid,{date:today(),ts:Date.now(),unit:s.unit,work:s.task,kind:'service',hours:'',cost:'',tech:'',notes:s.miles?'Due at '+s.miles:''});
+  if(ev>0){const n=pd(today());n.setDate(n.getDate()+ev);save('service',s.id,{...s,due:iso(n),last:today()});toast(`Logged. Next ${s.task} for unit ${s.unit} on ${fmt(iso(n))}`,()=>{save('service',s.id,s);dropLog(lid)})}
+  else{const old={...s};dropSilently('service',s.id);toast(`Logged ${s.task} for unit ${s.unit}`,()=>{save('service',old.id,old);dropLog(lid)})}}
+ else if(d.close){const j=D.jobs.find(x=>x.id===d.close);if(!j)return;const lid=newId(),old={...j};
+  save('log',lid,{date:today(),unit:j.unit,work:j.problem,kind:'repair',hours:j.hours??'',cost:'',tech:j.tech||'',notes:j.notes||''});
+  dropSilently('jobs',j.id);toast(`Job closed and logged for unit ${j.unit}`,()=>{save('jobs',old.id,old);dropLog(lid)})}
+ else if(d.dec||d.inc){const id=d.dec||d.inc,p=D.parts.find(x=>x.id===id);if(p){const n={...p,qty:Math.max(0,Number(p.qty||0)+(d.inc?1:-1))};save('parts',id,n);if(d.inc)logPartsIn(n,1);if(d.dec&&isLow(n)&&!isLow(p))toast(`Low stock: ${p.name} is down to ${n.qty} (reorder at ${p.min})`)}}
+});
+$('#lowGo').addEventListener('click',()=>{$('#lowOnly').checked=true;location.hash='parts';show('parts');rParts();$('#v-parts').scrollIntoView({behavior:'smooth'})});
+$('#lowHide').addEventListener('click',()=>{hiddenKey=D.parts.filter(p=>isLow(p)&&p.ordered!=='yes').map(p=>p.id+':'+p.qty).join(',');$('#lowAlert').classList.remove('on')});
+$('#cancel').addEventListener('click',()=>$('#dlg').close());
+$('#delBtn').addEventListener('click',()=>{const b=$('#delBtn');if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Tap again to delete';return}$('#dlg').close();remove(cur.k,cur.id)});
+$('#frm').addEventListener('submit',e=>{e.preventDefault();const o={...cur.o};delete o.sample;
+ for(const[n,,t]of F[cur.k]){const el=$('#f-'+n);if(!el)continue;const v=el.value.trim();o[n]=t==='number'?(v===''?'':Math.max(0,Number(v))):v}
+ if(cur.k==='trucks'&&o.status==='up'&&cur.o.status&&cur.o.status!=='up')logDowntime(cur.o);
+ if(cur.k==='log'){if(!cur.o.id&&!o.ts){o.ts=Date.now();o.date=o.date||today()}else if(cur.o.date&&o.date!==cur.o.date)o.ts=null}
+ if(cur.k==='trucks'&&o.since&&cur.o.since&&o.since!==cur.o.since)o.sinceTs=null;
+ if(cur.k==='trucks'&&o.status==='shop'&&cur.o.status!=='shop')o.shopTs=Date.now();
+ if(cur.k==='trucks'&&o.status==='down')o.shopTs=null;
+ if(cur.k==='trucks'&&o.status==='up'){o.since='';o.sinceTs=null;o.shopTs=null;o.eta=''}
+ if(cur.k==='trucks'&&o.status!=='up'&&!o.since){o.since=today();o.sinceTs=Date.now()}
+ if(cur.k==='parts'){const added=Number(o.qty||0)-Number(cur.o.qty||0);if(added>0)logPartsIn({...o,id:cur.id},added)}
+ $('#dlg').close();save(cur.k,cur.id,o)});
+$('#clearSamples').addEventListener('click',async()=>{const b=$('#clearSamples');if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Tap again to clear examples';return}
+ const {error}=await sb.from('shop_items').delete().eq('data->>sample','true');
+ if(error)toast('Could not clear: '+error.message);else for(const k in F)D[k]=D[k].filter(x=>!x.sample);b.dataset.sure='';b.textContent='Clear examples';render()});
+
+render();
+// ---- Supabase: sign-in, team, live data ----
+const SB_URL='https://bawajuegeucdojnekqun.supabase.co',SB_KEY='sb_publishable_EHtZYwfU3E0r4zxZ528Vgw_R94MFvEF';
+const sb=window.supabase.createClient(SB_URL,SB_KEY);
+let me=null,team=[],chan=null;
+const UDOM='users.gfcc-shop-board.netlify.app';
+const nameOf=e=>{e=String(e||'');return e.endsWith('@'+UDOM)?e.slice(0,-UDOM.length-1):e};
+const toLogin=v=>{v=v.trim();return v.includes('@')?v:v.toLowerCase()+'@'+UDOM};
+const gate=w=>{document.body.classList.add('locked');for(const x of['gLogin','gNew','gDenied','gWait'])$('#'+x).hidden=x!==w;$('#meBar').hidden=w!=='gDenied'};
+const gmsg=(t,err)=>{const m=$('#gMsg');m.textContent=t;m.classList.toggle('err',!!err)};
+async function loadAll(){
+ const rows=[];for(let from=0;;from+=1000){const {data,error}=await sb.from('shop_items').select('col,id,data').range(from,from+999);
+  if(error){$('#offmsg').textContent='Could not load the board: '+error.message;$('#offline').classList.add('on');return}
+  rows.push(...data);if(data.length<1000)break}
+ for(const k in F){D[k]=[];loaded[k]=true}
+ for(const r of rows)if(D[r.col])D[r.col].push({...(r.data||{}),id:r.id});
+ $('#offline').classList.remove('on');render();
+}
+function subscribe(){
+ if(chan)sb.removeChannel(chan);
+ chan=sb.channel('shop-items').on('postgres_changes',{event:'*',schema:'public',table:'shop_items'},p=>{
+  if(p.eventType==='DELETE'){if(p.old&&p.old.col)dropLocal(p.old.col,p.old.id)}else if(p.new&&p.new.col)putLocal(p.new.col,p.new.id,p.new.data||{})}).subscribe();
+}
+async function enter(user){
+ me=user;gate('gWait');$('#who').textContent=nameOf(me.email);$('#dEmail').textContent=nameOf(me.email);
+ const {data,error}=await sb.from('shop_members').select('email,role').order('email');
+ if(error){gate('gLogin');gmsg('Could not check your access: '+error.message,true);return}
+ team=data||[];const mine=team.find(m=>m.email===(me.email||'').toLowerCase());
+ if(!mine){gate('gDenied');return}
+ document.body.classList.remove('locked');$('#meBar').hidden=false;$('#teamBtn').hidden=mine.role!=='owner';
+ await loadAll();subscribe();
+}
+sb.auth.onAuthStateChange((ev,session)=>{
+ if(ev==='PASSWORD_RECOVERY'){gate('gNew');return}
+ if(ev==='SIGNED_OUT'){me=null;if(chan){sb.removeChannel(chan);chan=null}for(const k in F)D[k]=[];gate('gLogin');return}
+ if(ev==='SIGNED_IN'&&session&&(!me||me.id!==session.user.id))setTimeout(()=>enter(session.user),0);
+});
+(async()=>{const {data:{session}}=await sb.auth.getSession();if(session)enter(session.user);else if(!location.hash.includes('type=recovery'))gate('gLogin')})();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me&&!document.body.classList.contains('locked'))loadAll()});
+$('#lf').addEventListener('submit',async e=>{e.preventDefault();const user=$('#lEmail').value.trim(),password=$('#lPass').value;if(!user)return;$('#lGo').disabled=true;gmsg('Signing in…');
+ try{const {error}=await sb.auth.signInWithPassword({email:toLogin(user),password});if(error)gmsg(/invalid login/i.test(error.message)?'Wrong username or password.':error.message,true);else gmsg('')}
+ finally{$('#lGo').disabled=false}});
+$('#lForgot').addEventListener('click',()=>gmsg('Ask the owner to reset it. They can set a new password for you from the Team panel.'));
+$('#nf').addEventListener('submit',async e=>{e.preventDefault();const {error}=await sb.auth.updateUser({password:$('#nPass').value});
+ if(error){$('#nMsg').textContent=error.message;$('#nMsg').classList.add('err');return}
+ history.replaceState(null,'',location.pathname);const {data:{session}}=await sb.auth.getSession();if(session)enter(session.user)});
+const out=()=>sb.auth.signOut();$('#outBtn').addEventListener('click',out);$('#dOut').addEventListener('click',out);
+async function teamCall(body){const {data,error}=await sb.functions.invoke('shop-team',{body});if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(_){}return m}return data&&data.error?data.error:null}
+const tmsg=(t,err)=>{const m=$('#tMsg');m.textContent=t;m.classList.toggle('err',!!err)};
+function rTeam(){const mine=(me.email||'').toLowerCase();$('#tlist').innerHTML=team.map(m=>{const u=!!m.username;return `<li data-e="${esc(m.email)}"><span><b>${esc(m.username||m.email)}</b> <small>${m.role==='owner'?'Owner':'Member'}</small></span>${m.email===mine?'<small>You</small>':`${u?`<button type="button" data-pw="${esc(m.email)}">Reset password</button>`:''}<button type="button" class="del" data-rm="${esc(m.email)}">Remove</button>`}</li>`}).join('')}
+async function reloadTeam(){const {data}=await sb.from('shop_members').select('email,role,username').order('role',{ascending:false}).order('email');team=data||team;rTeam()}
+$('#teamBtn').addEventListener('click',()=>{tmsg('');rTeam();$('#tdlg').showModal();reloadTeam()});
+$('#tClose').addEventListener('click',()=>$('#tdlg').close());
+$('#tf').addEventListener('submit',async e=>{e.preventDefault();const username=$('#tUser').value.trim().toLowerCase(),password=$('#tPass').value;
+ if(!/^[a-z0-9._-]{3,30}$/.test(username)){tmsg('Usernames need 3 to 30 letters, numbers, dots, dashes or underscores, with no spaces.',true);$('#tUser').focus();return}
+ if(password.length<8){tmsg('The starting password needs at least 8 characters.',true);$('#tPass').focus();return}
+ $('#tAdd').disabled=true;tmsg('Adding…');const err=await teamCall({action:'create',username,password});$('#tAdd').disabled=false;
+ if(err)tmsg(err,true);else{tmsg(`Added ${username}. Give them the username and starting password to sign in.`);$('#tUser').value='';$('#tPass').value=''}
+ reloadTeam()});
+$('#tlist').addEventListener('click',async e=>{
+ const rm=e.target.closest('[data-rm]'),pw=e.target.closest('[data-pw]'),sv=e.target.closest('[data-save]'),cx=e.target.closest('[data-cancel]');
+ if(rm){if(!rm.dataset.sure){rm.dataset.sure='1';rm.textContent='Tap to confirm';return}
+  rm.disabled=true;const err=await teamCall({action:'remove',email:rm.dataset.rm});tmsg(err||'Removed from the team.',!!err);reloadTeam();return}
+ if(pw){const li=pw.closest('li');li.querySelectorAll('button').forEach(b=>b.hidden=true);li.insertAdjacentHTML('beforeend',`<input type="text" placeholder="New password (8+)" autocomplete="off" spellcheck="false" aria-label="New password"><button type="button" class="pri" data-save="${esc(pw.dataset.pw)}">Save</button><button type="button" data-cancel>Cancel</button>`);li.querySelector('input').focus();return}
+ if(cx){rTeam();return}
+ if(sv){const li=sv.closest('li'),password=li.querySelector('input').value;if(password.length<8){tmsg('The new password needs at least 8 characters.',true);return}
+  sv.disabled=true;const err=await teamCall({action:'password',email:sv.dataset.save,password});tmsg(err||'Password changed. Give them the new one.',!!err);if(!err)rTeam();else sv.disabled=false}
+});
+}
+</script>
+</body>
+</html>
