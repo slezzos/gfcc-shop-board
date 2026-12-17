@@ -224,6 +224,7 @@ dialog h2{margin:0;font-size:30px;border-bottom:4px solid var(--red);padding-bot
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .dacts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}.dacts .sp{margin-left:auto}
 .del{color:var(--redt)}
+.rsvc{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:10px}.rsvc b{font-size:14px}.rsvc label{display:flex;gap:10px;align-items:center;min-height:40px;font-size:15px}.rsvc input{width:20px;height:20px;accent-color:var(--red);flex:none}.rsvc small{color:var(--mut)}
 #tlist li{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 0;border-bottom:1px solid var(--line)}#tlist li span{flex:1;overflow-wrap:anywhere}#tlist small{color:var(--mut)}#tlist li input{flex:1 1 140px;min-height:40px;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--bg);font-size:16px}#tlist button{min-height:40px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--blk);color:#fff;border-left:5px solid var(--red);border-radius:8px;padding:8px 8px 8px 16px;display:none;align-items:center;gap:12px;max-width:92vw;z-index:9}
 .toast.on{display:flex}.toast button{background:transparent;color:#fff;border-color:#555}
@@ -238,6 +239,7 @@ dialog h2{margin:0;font-size:30px;border-bottom:4px solid var(--red);padding-bot
 <div class="dacts"><span class="sp"></span><button type="button" id="tClose">Close</button><button type="submit" class="pri" id="tAdd">Add to team</button></div></form></dialog>
 <dialog id="rdlg"><form id="rf" style="padding:20px 22px;display:grid;gap:12px"><h2 id="rTitle">Send to the shop</h2>
 <label class="fld"><span>Reason</span><textarea id="rText" placeholder="What needs to be done?" style="min-height:110px"></textarea></label>
+<div id="rSvc" class="rsvc" hidden></div>
 <div class="dacts"><span class="sp"></span><button type="button" id="rCancel">Cancel</button><button type="submit" class="pri">Send to shop</button></div></form></dialog>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="undo" hidden>Undo</button></div>
 
@@ -410,7 +412,7 @@ document.addEventListener('click',e=>{
  else if(d.hist){logUnit=String(d.hist).trim().toLowerCase();$('#logRange').value='2y';location.hash='log';show('log');rLog();window.scrollTo({top:0,behavior:'smooth'})}
  else if(d.shop){const t=D.trucks.find(x=>x.id===d.shop);if(t){save('trucks',t.id,{...t,status:'shop',shopTs:Date.now(),since:t.since||today(),sinceTs:t.since?(t.sinceTs||null):Date.now()});toast(`Truck #${t.unit} moved to the shop`)}}
  else if(d.down){const t=D.trucks.find(x=>x.id===d.down);if(t){open('trucks',t.id);$('#f-status').value='down';$('#dt').textContent=`Take Truck #${t.unit} down`;$('#f-reason').focus()}}
- else if(d.toshop){const t=D.trucks.find(x=>x.id===d.toshop);if(t){rTruck=t;$('#rTitle').textContent=`Send Truck #${t.unit} to the shop`;$('#rText').value=t.reason||'';$('#rdlg').showModal();$('#rText').focus()}}
+ else if(d.toshop){const t=D.trucks.find(x=>x.id===d.toshop);if(t){rTruck=t;$('#rTitle').textContent=`Send Truck #${t.unit} to the shop`;$('#rText').value=t.reason||'';fillSvc(t);$('#rdlg').showModal();$('#rText').focus()}}
  else if(d.done){const s=D.service.find(x=>x.id===d.done);if(!s)return;const ev=Number(s.every);
   const lid=newId();save('log',lid,{date:today(),ts:Date.now(),unit:s.unit,work:s.task,kind:'service',hours:'',cost:'',tech:'',notes:s.miles?'Due at '+s.miles:''});
   if(ev>0){const n=pd(today());n.setDate(n.getDate()+ev);save('service',s.id,{...s,due:iso(n),last:today()});toast(`Logged. Next ${s.task} for unit ${s.unit} on ${fmt(iso(n))}`,()=>{save('service',s.id,s);dropLog(lid)})}
@@ -423,8 +425,13 @@ document.addEventListener('click',e=>{
 $('#lowGo').addEventListener('click',()=>{$('#lowOnly').checked=true;location.hash='parts';show('parts');rParts();$('#v-parts').scrollIntoView({behavior:'smooth'})});
 $('#lowHide').addEventListener('click',()=>{hiddenKey=D.parts.filter(p=>isLow(p)&&p.ordered!=='yes').map(p=>p.id+':'+p.qty).join(',');$('#lowAlert').classList.remove('on')});
 let rTruck=null;
+function finishService(s){const ev=Number(s.every);save('log',newId(),{date:today(),ts:Date.now(),unit:s.unit,work:s.task,kind:'service',hours:'',cost:'',tech:'',notes:s.miles?'Due at '+s.miles:''});if(ev>0){const n=pd(today());n.setDate(n.getDate()+ev);save('service',s.id,{...s,due:iso(n),last:today()})}else dropSilently('service',s.id)}
+function autoSvc(){const on=/servic/i.test($('#rText').value);document.querySelectorAll('#rSvc [data-svc]').forEach(c=>{if(!c.dataset.touched)c.checked=on})}
+function fillSvc(t){const u=String(t.unit).trim().toLowerCase(),l=D.service.filter(x=>String(x.unit).trim().toLowerCase()===u).sort((a,b)=>String(a.due||'9').localeCompare(String(b.due||'9')));const box=$('#rSvc');box.hidden=!l.length;box.innerHTML=l.length?`<b>Service due for this truck</b>${l.map(x=>{const d=days(x.due);const when=d===null?'':d<0?`${-d} day${d===-1?'':'s'} overdue`:d===0?'due today':`due in ${d} day${d===1?'':'s'}`;return `<label><input type="checkbox" data-svc="${esc(x.id)}"> Mark done: ${esc(x.task)}${when?` <small>(${when})</small>`:''}</label>`}).join('')}<small>Checked automatically when the reason mentions service.</small>`:'';autoSvc()}
+$('#rText').addEventListener('input',autoSvc);
+$('#rSvc').addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.svc)e.target.dataset.touched='1'});
 $('#rCancel').addEventListener('click',()=>$('#rdlg').close());
-$('#rf').addEventListener('submit',e=>{e.preventDefault();const t=rTruck&&D.trucks.find(x=>x.id===rTruck.id);if(!t)return;const r=$('#rText').value.trim(),now=Date.now();$('#rdlg').close();save('trucks',t.id,{...t,status:'shop',reason:r||t.reason||'',shopReason:r,shopTs:now,since:t.since||today(),sinceTs:t.since?(t.sinceTs||null):now});toast(`Truck #${t.unit} moved to the shop`)});
+$('#rf').addEventListener('submit',e=>{e.preventDefault();const t=rTruck&&D.trucks.find(x=>x.id===rTruck.id);if(!t)return;const r=$('#rText').value.trim(),now=Date.now();const done=[...document.querySelectorAll('#rSvc [data-svc]:checked')].map(c=>D.service.find(x=>x.id===c.dataset.svc)).filter(Boolean);$('#rdlg').close();save('trucks',t.id,{...t,status:'shop',reason:r||t.reason||'',shopReason:r,shopTs:now,since:t.since||today(),sinceTs:t.since?(t.sinceTs||null):now});done.forEach(finishService);toast(`Truck #${t.unit} moved to the shop.`+(done.length?` Marked ${done.length} service item${done.length>1?'s':''} done.`:''))});
 $('#cancel').addEventListener('click',()=>$('#dlg').close());
 $('#delBtn').addEventListener('click',()=>{const b=$('#delBtn');if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Tap again to delete';return}$('#dlg').close();remove(cur.k,cur.id)});
 $('#frm').addEventListener('submit',e=>{e.preventDefault();const o={...cur.o};delete o.sample;
