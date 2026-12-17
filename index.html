@@ -136,7 +136,7 @@ body.locked .tabs,body.locked main{display:none}body:not(.locked) #gate{display:
 .kind{color:var(--mut);font-size:15px}
 .why{margin:2px 0;font-weight:600}
 .tk dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0;font-size:15px}
-.tk dt{color:var(--mut)}.tk dd{margin:0;white-space:nowrap}
+.tk dt{color:var(--mut)}.tk dd{margin:0}
 .tk .hist{align-self:flex-start;min-height:32px;font-size:14px;padding:0}
 .chip{min-height:44px;border-radius:99px;background:var(--red);border-color:var(--red);color:#fff}
 .tk .acts{display:flex;gap:8px;margin-top:auto;padding-top:8px;flex-wrap:wrap}
@@ -155,7 +155,7 @@ body.locked .tabs,body.locked main{display:none}body:not(.locked) #gate{display:
 
 <style>
 .svl{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
-.sv{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.sv{display:grid;grid-template-columns:minmax(120px,max-content) minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
 .when b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:28px;line-height:1;white-space:nowrap}
 .when small{font-size:14px;color:var(--mut);white-space:nowrap}
 .sv.over .when b,.sv.over .when small{color:var(--redt);font-weight:700}
