@@ -237,7 +237,13 @@ dialog.wide{width:min(680px,96vw)}.ihead{display:flex;align-items:center;justify
 .rsvc{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:10px}.rsvc b{font-size:14px}.rsvc label{display:flex;gap:10px;align-items:center;min-height:40px;font-size:15px}.rsvc input{width:20px;height:20px;accent-color:var(--red);flex:none}.rsvc small{color:var(--mut)}
 #tlist li{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 0;border-bottom:1px solid var(--line)}#tlist li span{flex:1;overflow-wrap:anywhere}#tlist small{color:var(--mut)}#tlist li input{flex:1 1 140px;min-height:40px;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--bg);font-size:16px}#tlist button{min-height:40px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--blk);color:#fff;border-left:5px solid var(--red);border-radius:8px;padding:8px 8px 8px 16px;display:none;align-items:center;gap:12px;max-width:92vw;z-index:9}
-.toast.on{display:flex}.toast button{background:transparent;color:#fff;border-color:#555}
+.toast.on{display:flex}
+#pops{position:fixed;right:16px;bottom:16px;display:grid;gap:8px;z-index:10;width:min(340px,calc(100vw - 32px))}body:has(.toast.on) #pops{bottom:76px}@media(max-width:600px){body:has(.toast.on) #pops{bottom:124px}}
+.pop{background:var(--blk);color:#fff;border-left:6px solid var(--red);border-radius:8px;padding:10px 8px 10px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;box-shadow:0 10px 30px #0007;animation:popin .2s ease-out}
+.pop>*:not(button){grid-column:1}.pop b{font-size:16px}.pop span{font-size:14px;overflow-wrap:anywhere}.pop small{color:#b5b5b5;font-size:13px;margin-top:2px}
+.pop button{grid-column:2;grid-row:1/span 3;align-self:start;background:transparent;color:#fff;border-color:#555;min-height:36px;min-width:36px;padding:0}
+.pop.shop{border-left-color:#f5c518}.pop.up{border-left-color:#1f8a3b}
+@keyframes popin{from{opacity:0;transform:translateY(8px)}}@media(prefers-reduced-motion:reduce){.pop{animation:none}}.toast button{background:transparent;color:#fff;border-color:#555}
 </style>
 <dialog id="dlg"><form id="frm" method="dialog"><h2 id="dt">Edit</h2><div id="fields" style="display:grid;gap:12px"></div>
 <div class="dacts"><button type="button" class="del" id="delBtn">Delete</button><span class="sp"></span><button type="button" id="cancel">Cancel</button><button type="submit" class="pri">Save</button></div></form></dialog>
@@ -265,6 +271,7 @@ dialog.wide{width:min(680px,96vw)}.ihead{display:flex;align-items:center;justify
 <label class="fld"><span>Reason</span><textarea id="rText" placeholder="What needs to be done?" style="min-height:110px"></textarea></label>
 <div id="rSvc" class="rsvc" hidden></div>
 <div class="dacts"><span class="sp"></span><button type="button" id="rCancel">Cancel</button><button type="submit" class="pri" id="rGo">Send to shop</button></div></form></dialog>
+<div id="pops" role="status" aria-live="polite"></div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="undo" hidden>Undo</button></div>
 
 <script>
@@ -449,9 +456,21 @@ $('#undo').addEventListener('click',()=>{if(undoFn)undoFn();undoFn=null;$('#toas
 
 function putLocal(k,id,data){if(!D[k])return;const i=D[k].findIndex(x=>x.id===id),r={...data,id};i<0?D[k].push(r):D[k][i]=r;render()}
 function dropLocal(k,id){if(!D[k])return;D[k]=D[k].filter(x=>x.id!==id);render()}
+// ---- Bottom-right notice when someone else moves a truck (down, to the shop, back running) ----
+function moveText(n,o){if(!n||!o||n.status===o.status)return null;const u='Truck #'+(String(n.unit||'').trim()||'?');
+ if(n.status==='down')return{cls:'down',title:u+' is down',body:n.reason||''};
+ if(n.status==='shop')return{cls:'shop',title:u+' moved to the shop',body:n.shopReason||n.reason||''};
+ return{cls:'up',title:u+' is back running',body:o.status==='shop'?'Out of the shop':'Was down'+(o.reason?': '+o.reason:'')}}
+function whoById(uid){if(!uid)return '';const m=team.find(x=>x.user_id===uid);if(m)return dispName(m.email);if(me&&uid===me.id)return byName();
+ const none=team.filter(x=>!x.user_id);return none.length===1?dispName(none[0].email):''}
+function popMove(m,by){const box=$('#pops'),el=document.createElement('div');el.className='pop '+m.cls;
+ el.innerHTML=`<b>${esc(m.title)}</b>${m.body?`<span>${esc(m.body)}</span>`:''}<small>${esc([by?'by '+by:'',new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})].filter(Boolean).join(' \u00b7 '))}</small><button type="button" aria-label="Dismiss">\u2715</button>`;
+ el.querySelector('button').addEventListener('click',()=>el.remove());box.append(el);while(box.children.length>4)box.firstElementChild.remove();
+ setTimeout(()=>el.remove(),20000)}
 async function save(k,id,o){
  const clean={...o,upd:Date.now()};delete clean.id;
- if(k==='log'&&!clean.by&&!D.log.some(x=>x.id===id))clean.by=byName();putLocal(k,id,clean);
+ if(k==='log'&&!clean.by&&!D.log.some(x=>x.id===id))clean.by=byName();
+ if(window.__resetDemo&&k==='trucks'){const m=moveText(clean,D.trucks.find(x=>x.id===id));if(m)popMove(m,byName())}putLocal(k,id,clean);
  const {error}=await sb.from('shop_items').upsert({col:k,id,data:clean});
  if(error){toast('Could not save: '+error.message);loadAll()}
 }
@@ -571,7 +590,8 @@ let me=null,team=[],chan=null;
 const UDOM='users.gfcc-shop-board.netlify.app';
 const nameOf=e=>{e=String(e||'');return e.endsWith('@'+UDOM)?e.slice(0,-UDOM.length-1):e};
 // Name shown in History's Entered by column. The owner shows as Joe.
-const byName=()=>{const e=String(me&&me.email||'').toLowerCase();return e==='jgreco@g2readymix.com'?'Joe':nameOf(e)};
+const dispName=e=>String(e||'').toLowerCase()==='jgreco@g2readymix.com'?'Joe':nameOf(e);
+const byName=()=>dispName(me&&me.email);
 const toLogin=v=>{v=v.trim();return v.includes('@')?v:v.toLowerCase()+'@'+UDOM};
 const gate=w=>{document.body.classList.add('locked');for(const x of['gLogin','gNew','gDenied','gWait'])$('#'+x).hidden=x!==w;$('#meBar').hidden=w!=='gDenied'};
 const gmsg=(t,err)=>{const m=$('#gMsg');m.textContent=t;m.classList.toggle('err',!!err)};
@@ -586,11 +606,12 @@ async function loadAll(){
 function subscribe(){
  if(chan)sb.removeChannel(chan);
  chan=sb.channel('shop-items').on('postgres_changes',{event:'*',schema:'public',table:'shop_items'},p=>{
+  if(p.eventType==='UPDATE'&&p.new&&p.new.col==='trucks'&&p.new.updated_by!==(me&&me.id)){const m=moveText(p.new.data,D.trucks.find(x=>x.id===p.new.id));if(m)popMove(m,whoById(p.new.updated_by))}
   if(p.eventType==='DELETE'){if(p.old&&p.old.col)dropLocal(p.old.col,p.old.id)}else if(p.new&&p.new.col)putLocal(p.new.col,p.new.id,p.new.data||{})}).subscribe();
 }
 async function enter(user){
  me=user;gate('gWait');$('#who').textContent=nameOf(me.email);$('#dEmail').textContent=nameOf(me.email);
- const {data,error}=await sb.from('shop_members').select('email,role').order('email');
+ const {data,error}=await sb.from('shop_members').select('email,role,user_id').order('email');
  if(error){gate('gLogin');gmsg('Could not check your access: '+error.message,true);return}
  team=data||[];const mine=team.find(m=>m.email===(me.email||'').toLowerCase());
  if(!mine){gate('gDenied');return}
