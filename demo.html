@@ -227,6 +227,12 @@ dialog h2{margin:0;font-size:30px;border-bottom:4px solid var(--red);padding-bot
 .dacts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 .pcalc{margin:0;color:var(--mut)}.pcalc b{color:var(--ink)}.dacts .sp{margin-left:auto}
 .del{color:var(--redt)}
+dialog.wide{width:min(680px,96vw)}.ihead{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:10px}.ihead button{min-height:40px}
+.ilist{display:grid}.irow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.iname{font-weight:600;font-size:15px}.iname small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.iseg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.iseg label{position:relative;display:flex;align-items:center;justify-content:center;min-height:40px;min-width:54px;padding:0 10px;font-size:14px;font-weight:600;cursor:pointer;border-left:1px solid var(--line)}.iseg label:first-child{border-left:0}.iseg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.iseg label:has(input:focus-visible){outline:3px solid var(--red);outline-offset:-3px}
+.iseg .iv-ok:has(:checked){background:#1f8a3b;color:#fff}.iseg .iv-fix:has(:checked){background:var(--red);color:#fff}.iseg .iv-na:has(:checked){background:var(--mut);color:var(--card)}
+.inote{grid-column:1/-1;min-height:42px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--bg);font-size:16px}
+@media(max-width:520px){.irow{grid-template-columns:1fr}.iseg label{flex:1}}
 .rsvc{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:10px}.rsvc b{font-size:14px}.rsvc label{display:flex;gap:10px;align-items:center;min-height:40px;font-size:15px}.rsvc input{width:20px;height:20px;accent-color:var(--red);flex:none}.rsvc small{color:var(--mut)}
 #tlist li{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 0;border-bottom:1px solid var(--line)}#tlist li span{flex:1;overflow-wrap:anywhere}#tlist small{color:var(--mut)}#tlist li input{flex:1 1 140px;min-height:40px;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--bg);font-size:16px}#tlist button{min-height:40px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--blk);color:#fff;border-left:5px solid var(--red);border-radius:8px;padding:8px 8px 8px 16px;display:none;align-items:center;gap:12px;max-width:92vw;z-index:9}
@@ -240,6 +246,14 @@ dialog h2{margin:0;font-size:30px;border-bottom:4px solid var(--red);padding-bot
 <div class="two"><label class="fld"><span>New username</span><input type="text" id="tUser" placeholder="mike" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"></label><label class="fld"><span>Starting password</span><input type="text" id="tPass" placeholder="8+ characters" autocomplete="off" spellcheck="false"></label></div>
 <div class="gmsg" id="tMsg" role="status"></div>
 <div class="dacts"><span class="sp"></span><button type="button" id="tClose">Close</button><button type="submit" class="pri" id="tAdd">Add to team</button></div></form></dialog>
+<dialog id="idlg" class="wide"><form id="if"><h2 id="iTitle">Truck inspection</h2>
+<p class="tn" id="iSub" style="margin:0"></p>
+<div class="two"><label class="fld"><span>Driver</span><input type="text" id="iDriver" autocomplete="off"></label><label class="fld"><span>Mileage</span><input type="text" id="iMiles" inputmode="numeric" autocomplete="off"></label></div>
+<div class="ihead"><b>Checklist</b><button type="button" id="iAllOk">Mark the rest OK</button></div>
+<div id="iList" class="ilist"></div>
+<label class="fld"><span>Other notes</span><textarea id="iNotes" placeholder="Anything else the next person should know"></textarea></label>
+<div class="gmsg" id="iMsg" role="status"></div>
+<div class="dacts"><button type="button" id="iSkip">Skip</button><span class="sp"></span><button type="submit" class="pri" id="iSave">Save inspection</button></div></form></dialog>
 <dialog id="rdlg"><form id="rf" style="padding:20px 22px;display:grid;gap:12px"><h2 id="rTitle">Send to the shop</h2>
 <label class="fld"><span>Reason</span><textarea id="rText" placeholder="What needs to be done?" style="min-height:110px"></textarea></label>
 <div id="rSvc" class="rsvc" hidden></div>
@@ -324,7 +338,7 @@ const NAME={trucks:'truck',service:'service',jobs:'work order',parts:'part',log:
 let hiddenKey='';
 const money=n=>Number(n||0).toLocaleString(undefined,{style:'currency',currency:'USD'});
 const isLow=p=>p.min!==''&&p.min!=null&&Number(p.qty||0)<=Number(p.min);
-const SKIP={price:1,id:1,upd:1,date:1,since:1,eta:1,due:1,opened:1,downFrom:1,downTo:1,sample:1,partId:1,last:1};
+const SKIP={insp:1,price:1,id:1,upd:1,date:1,since:1,eta:1,due:1,opened:1,downFrom:1,downTo:1,sample:1,partId:1,last:1};
 const squash=v=>String(v).toLowerCase().replace(/[^a-z0-9]/g,'');
 const match=o=>{if(!q)return true;const hay=Object.entries(o).filter(([k])=>!SKIP[k]).map(([,v])=>String(v).toLowerCase()).join(' \u0001 ');if(hay.includes(q))return true;const sq=squash(q);return !!sq&&squash(hay).includes(sq)};
 
@@ -480,7 +494,8 @@ document.addEventListener('click',e=>{
  else if(d.done){const s=D.service.find(x=>x.id===d.done);if(!s)return;const ev=Number(s.every);
   const lid=newId();save('log',lid,{date:today(),ts:Date.now(),unit:s.unit,work:s.task,kind:'service',hours:'',cost:'',tech:'',notes:s.miles?'Due at '+s.miles:''});
   if(ev>0){const n=pd(today());n.setDate(n.getDate()+ev);save('service',s.id,{...s,due:iso(n),last:today()});toast(`Logged. Next ${s.task} for unit ${s.unit} on ${fmt(iso(n))}`,()=>{save('service',s.id,s);dropLog(lid)})}
-  else{const old={...s};dropSilently('service',s.id);toast(`Logged ${s.task} for unit ${s.unit}`,()=>{save('service',old.id,old);dropLog(lid)})}}
+  else{const old={...s};dropSilently('service',s.id);toast(`Logged ${s.task} for unit ${s.unit}`,()=>{save('service',old.id,old);dropLog(lid)})}
+  openInsp(s.unit,[s.task])}
  else if(d.close){const j=D.jobs.find(x=>x.id===d.close);if(!j)return;const lid=newId(),old={...j};
   save('log',lid,{date:today(),unit:j.unit,work:j.problem,kind:'repair',hours:j.hours??'',cost:'',tech:j.tech||'',notes:j.notes||''});
   dropSilently('jobs',j.id);toast(`Job closed and logged for unit ${j.unit}`,()=>{save('jobs',old.id,old);dropLog(lid)})}
@@ -488,6 +503,31 @@ document.addEventListener('click',e=>{
 });
 $('#lowGo').addEventListener('click',()=>{$('#lowOnly').checked=true;location.hash='parts';show('parts');rParts();$('#v-parts').scrollIntoView({behavior:'smooth'})});
 $('#lowHide').addEventListener('click',()=>{hiddenKey=D.parts.filter(p=>isLow(p)&&p.ordered!=='yes').map(p=>p.id+':'+p.qty).join(',');$('#lowAlert').classList.remove('on')});
+// ---- Truck inspection checklist, shown when service is marked done ----
+const INSP=[['Lights','Headlights, brake, turn signals, hazards'],['Mirrors','Clean, adjusted, not cracked'],['Windshield','Clean, no cracks'],['Wipers & washer fluid',''],['Tires','Inflation, tread, damage'],['Lug nuts','Tight, no rust'],['Fluid leaks','Under the truck'],['Engine oil level',''],['Coolant level',''],['Transmission fluid',''],['Belts & hoses','No cracks, wear or leaks'],['Gauges','Oil, temp, battery, fuel'],['Registration & insurance present','']];
+let iUnit='',iFor=[];
+function openInsp(unit,tasks){
+ iUnit=String(unit||'').trim();iFor=(tasks||[]).filter(Boolean);if(!iUnit)return;
+ const last=D.log.filter(x=>x.kind==='inspection'&&String(x.unit||'').trim().toLowerCase()===iUnit.toLowerCase()&&x.insp).sort((a,b)=>(b.ts||0)-(a.ts||0))[0];
+ $('#iTitle').textContent=`Inspect Truck #${iUnit}`;
+ $('#iSub').textContent=(iFor.length?`Service done: ${iFor.join(', ')}. `:'')+'Go through the checklist. It saves to this truck\u2019s history with today\u2019s date and time.';
+ $('#iDriver').value=last&&last.insp.driver||'';$('#iMiles').value='';$('#iNotes').value='';$('#iMsg').textContent='';delete $('#iSave').dataset.sure;$('#iSave').textContent='Save inspection';
+ $('#iList').innerHTML=INSP.map(([n,h],i)=>`<div class="irow" data-i="${i}"><div class="iname" id="in${i}">${esc(n)}${h?`<small>${esc(h)}</small>`:''}</div><div class="iseg" role="radiogroup" aria-labelledby="in${i}">${[['ok','OK'],['fix','Needs work'],['na','N/A']].map(([v,l])=>`<label class="iv-${v}"><input type="radio" name="ii${i}" value="${v}">${l}</label>`).join('')}</div><input type="text" class="inote" placeholder="What needs work, or the reading" aria-label="${esc(n)} note" hidden></div>`).join('');
+ $('#idlg').showModal();
+}
+$('#iList').addEventListener('change',e=>{const r=e.target.closest('.irow');if(!r||e.target.type!=='radio')return;const n=r.querySelector('.inote');n.hidden=e.target.value!=='fix';if(!n.hidden)n.focus();delete $('#iSave').dataset.sure;$('#iSave').textContent='Save inspection';$('#iMsg').textContent=''});
+$('#iAllOk').addEventListener('click',()=>{document.querySelectorAll('#iList .irow').forEach(r=>{if(!r.querySelector('input[type=radio]:checked')){r.querySelector('input[value=ok]').checked=true}})});
+$('#iSkip').addEventListener('click',()=>$('#idlg').close());
+$('#if').addEventListener('submit',e=>{e.preventDefault();
+ const items=[...document.querySelectorAll('#iList .irow')].map(r=>{const c=r.querySelector('input[type=radio]:checked');return{name:INSP[r.dataset.i][0],val:c?c.value:'',note:r.querySelector('.inote').value.trim()}});
+ const open=items.filter(x=>!x.val);
+ if(open.length&&!$('#iSave').dataset.sure){$('#iSave').dataset.sure='1';$('#iSave').textContent='Save anyway';$('#iMsg').textContent=`${open.length} item${open.length>1?'s are':' is'} not checked yet: ${open.map(x=>x.name).join(', ')}. Tap Save anyway to save without ${open.length>1?'them':'it'}.`;return}
+ const fix=items.filter(x=>x.val==='fix'),na=items.filter(x=>x.val==='na'),driver=$('#iDriver').value.trim(),miles=$('#iMiles').value.trim(),other=$('#iNotes').value.trim(),now=Date.now();
+ const notes=[miles?'Mileage '+miles:'',driver?'Driver: '+driver:'',fix.length?'Needs work: '+fix.map(x=>x.name+(x.note?' ('+x.note+')':'')).join(', '):'',items.some(x=>x.val==='ok')?(fix.length||na.length||open.length?'OK: ':'All OK: ')+items.filter(x=>x.val==='ok').map(x=>x.name).join(', '):'',na.length?'N/A: '+na.map(x=>x.name).join(', '):'',open.length?'Not checked: '+open.map(x=>x.name).join(', '):'',other?'Notes: '+other:''].filter(Boolean).join(' · ');
+ const work=(iFor.length?`Inspection after ${iFor.join(', ')}`:'Truck inspection')+(fix.length?` \u2014 ${fix.length} item${fix.length>1?'s':''} need${fix.length>1?'':'s'} work`:open.length?'':' \u2014 all OK');
+ save('log',newId(),{date:today(),ts:now,unit:iUnit,work,kind:'inspection',hours:'',cost:'',tech:me?nameOf(me.email):'',partNum:'',notes,insp:{driver,miles,items,service:iFor,other}});
+ $('#idlg').close();toast(`Inspection for Truck #${iUnit} saved to History`+(fix.length?`. ${fix.length} item${fix.length>1?'s':''} need${fix.length>1?'':'s'} work.`:'.'));
+});
 let rTruck=null,rMode='shop';
 function finishService(s){const ev=Number(s.every);save('log',newId(),{date:today(),ts:Date.now(),unit:s.unit,work:s.task,kind:'service',hours:'',cost:'',tech:'',notes:s.miles?'Due at '+s.miles:''});if(ev>0){const n=pd(today());n.setDate(n.getDate()+ev);save('service',s.id,{...s,due:iso(n),last:today()})}else dropSilently('service',s.id)}
 function autoSvc(){const on=/servic/i.test($('#rText').value);document.querySelectorAll('#rSvc [data-svc]').forEach(c=>{if(!c.dataset.touched)c.checked=on&&c.dataset.due!==''&&Number(c.dataset.due)<=0})}
@@ -497,7 +537,7 @@ $('#rSvc').addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.s
 $('#rCancel').addEventListener('click',()=>$('#rdlg').close());
 $('#rf').addEventListener('submit',e=>{e.preventDefault();const t=rTruck&&D.trucks.find(x=>x.id===rTruck.id);if(!t)return;const r=$('#rText').value.trim(),now=Date.now();
  if(rMode==='down'){$('#rdlg').close();save('trucks',t.id,{...t,status:'down',reason:r,since:today(),sinceTs:now,shopTs:null,shopReason:''});toast(`Truck #${t.unit} marked down`);return}
-const done=[...document.querySelectorAll('#rSvc [data-svc]:checked')].map(c=>D.service.find(x=>x.id===c.dataset.svc)).filter(Boolean);$('#rdlg').close();save('trucks',t.id,{...t,status:'shop',reason:r||t.reason||'',shopReason:r,shopTs:now,since:t.since||today(),sinceTs:t.since?(t.sinceTs||null):now});done.forEach(finishService);toast(`Truck #${t.unit} moved to the shop.`+(done.length?` Marked ${done.length} service item${done.length>1?'s':''} done.`:''))});
+const done=[...document.querySelectorAll('#rSvc [data-svc]:checked')].map(c=>D.service.find(x=>x.id===c.dataset.svc)).filter(Boolean);$('#rdlg').close();save('trucks',t.id,{...t,status:'shop',reason:r||t.reason||'',shopReason:r,shopTs:now,since:t.since||today(),sinceTs:t.since?(t.sinceTs||null):now});done.forEach(finishService);toast(`Truck #${t.unit} moved to the shop.`+(done.length?` Marked ${done.length} service item${done.length>1?'s':''} done.`:''));if(done.length)openInsp(t.unit,done.map(x=>x.task))});
 $('#cancel').addEventListener('click',()=>$('#dlg').close());
 $('#delBtn').addEventListener('click',()=>{const b=$('#delBtn');if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Tap again to delete';return}$('#dlg').close();remove(cur.k,cur.id)});
 $('#frm').addEventListener('submit',e=>{e.preventDefault();const o={...cur.o};delete o.sample;
