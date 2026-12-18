@@ -242,7 +242,7 @@ dialog.wide{width:min(680px,96vw)}.ihead{display:flex;align-items:center;justify
 .pop{background:var(--blk);color:#fff;border-left:6px solid var(--red);border-radius:8px;padding:10px 8px 10px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;box-shadow:0 10px 30px #0007;animation:popin .2s ease-out}
 .pop>*:not(button){grid-column:1}.pop b{font-size:16px}.pop span{font-size:14px;overflow-wrap:anywhere}.pop small{color:#b5b5b5;font-size:13px;margin-top:2px}
 .pop button{grid-column:2;grid-row:1/span 3;align-self:start;background:transparent;color:#fff;border-color:#555;min-height:36px;min-width:36px;padding:0}
-.pop.shop{border-left-color:#f5c518}.pop.up{border-left-color:#1f8a3b}
+.pop.shop{border-left-color:#f5c518}.pop.up{border-left-color:#1f8a3b}.pop.info{border-left-color:#8a8a8a}
 @keyframes popin{from{opacity:0;transform:translateY(8px)}}@media(prefers-reduced-motion:reduce){.pop{animation:none}}.toast button{background:transparent;color:#fff;border-color:#555}
 </style>
 <dialog id="dlg"><form id="frm" method="dialog"><h2 id="dt">Edit</h2><div id="fields" style="display:grid;gap:12px"></div>
@@ -456,25 +456,77 @@ $('#undo').addEventListener('click',()=>{if(undoFn)undoFn();undoFn=null;$('#toas
 
 function putLocal(k,id,data){if(!D[k])return;const i=D[k].findIndex(x=>x.id===id),r={...data,id};i<0?D[k].push(r):D[k][i]=r;render()}
 function dropLocal(k,id){if(!D[k])return;D[k]=D[k].filter(x=>x.id!==id);render()}
-// ---- Bottom-right notice when someone else moves a truck (down, to the shop, back running) ----
+// ---- Bottom-right notice when someone else does something on the board ----
+const describeChange=(()=>{
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmtDay=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||''));return m?MON[+m[2]-1]+' '+(+m[3]):''};
+const lowPart=p=>!!p&&p.min!==''&&p.min!=null&&Number(p.qty||0)<=Number(p.min);
+const sameData=(a,b)=>{const c=o=>JSON.stringify(Object.keys(o||{}).filter(k=>!['upd','sinceTs','shopTs','ts'].includes(k)).sort().map(k=>[k,o[k]]));return c(a)===c(b)};
+// Turns one change on the board into an alert, or null when it isn't worth one.
+function describeChange(col,op,n,o,id){
+ n=n||{};o=o||{};const tag=col+':'+id,T=x=>'Truck #'+(String(x.unit||'').trim()||'?'),due=x=>T(x)+(x.due?' · due '+fmtDay(x.due):'');
+ if(col==='trucks'){
+  if(op==='INSERT')return{title:T(n)+' added',body:[n.kind,n.status==='down'?'Down':n.status==='shop'?'In shop':'Running'].filter(Boolean).join(' · '),tag};
+  if(op==='DELETE')return{title:T(o)+' removed',body:o.kind||'',tag};
+  if(n.status!==o.status){
+   if(n.status==='down')return{title:T(n)+' is down',body:n.reason||'No reason given',tag};
+   if(n.status==='shop')return{title:T(n)+' sent to the shop',body:n.shopReason||n.reason||'',tag};
+   return{title:T(n)+' is back running',body:o.status==='shop'?'Out of the shop':'Was down'+(o.reason?': '+o.reason:''),tag}}
+  if(sameData(n,o))return null;
+  return{title:T(n)+' updated',body:n.status!=='up'&&n.reason?n.reason:(n.kind||''),tag}}
+ if(col==='service'){
+  if(op==='DELETE')return null;
+  if(op==='INSERT')return{title:'Service added: '+(n.task||'service'),body:due(n),tag};
+  if(n.last!==o.last||sameData(n,o))return null;
+  return{title:'Service changed: '+(n.task||'service'),body:due(n),tag}}
+ if(col==='log'){
+  if(op==='DELETE'||n.kind==='down'||(op==='UPDATE'&&n.kind!=='parts'))return null;
+  if(n.kind==='service')return{title:'Service done: '+(n.work||''),body:T(n)+(n.notes?' · '+n.notes:''),tag};
+  if(n.kind==='inspection'){const fix=((n.insp&&n.insp.items)||[]).filter(x=>x.val==='fix');
+   return{title:'Inspection: '+T(n),body:fix.length?'Needs work: '+fix.map(x=>x.name+(x.note?' ('+x.note+')':'')).join(', '):(/all OK/.test(n.work||'')?'All OK':(n.work||'')),tag}}
+  if(n.kind==='parts')return{title:'Parts added',body:n.work||'',tag};
+  return{title:'Work logged'+(n.unit?': '+T(n):''),body:n.work||'',tag}}
+ if(col==='parts'){
+  const nm=(op==='DELETE'?o:n).name||'part';
+  if(op==='INSERT')return{title:'New part: '+nm,body:Number(n.qty||0)+' on hand',tag};
+  if(op==='DELETE')return{title:'Part removed: '+nm,body:'',tag};
+  const q1=Number(n.qty||0),q0=Number(o.qty||0);
+  if(lowPart(n)&&!lowPart(o))return{title:'Low stock: '+nm,body:q1+' left (reorder at '+n.min+')',tag};
+  if(q1<q0)return{title:'Part used: '+nm,body:q1+' left',tag};
+  if(n.ordered==='yes'&&o.ordered!=='yes')return{title:'Part ordered: '+nm,body:n.vendor?'From '+n.vendor:'',tag};
+  if(q1>q0||sameData(n,o))return null;
+  return{title:'Part updated: '+nm,body:q1+' on hand',tag}}
+ if(col==='vendors'){
+  const nm=(op==='DELETE'?o:n).name||'vendor';
+  if(op==='INSERT')return{title:'Vendor added: '+nm,body:n.supplies||'',tag};
+  if(op==='DELETE')return{title:'Vendor removed: '+nm,body:'',tag};
+  if(sameData(n,o))return null;
+  return{title:'Vendor updated: '+nm,body:'',tag}}
+ return null}
+return describeChange})();
 function moveText(n,o){if(!n||!o||n.status===o.status)return null;const u='Truck #'+(String(n.unit||'').trim()||'?');
  if(n.status==='down')return{cls:'down',title:u+' is down',body:n.reason||''};
  if(n.status==='shop')return{cls:'shop',title:u+' moved to the shop',body:n.shopReason||n.reason||''};
  return{cls:'up',title:u+' is back running',body:o.status==='shop'?'Out of the shop':'Was down'+(o.reason?': '+o.reason:'')}}
+function noteFor(col,op,n,o){const mv=col==='trucks'&&op==='UPDATE'&&moveText(n,o);if(mv)return mv;
+ const m=describeChange(col,op,n,o,'');if(!m)return null;
+ const t=m.title;m.cls=/^(Low stock|Part removed|Vendor removed)|removed$/.test(t)||/^Needs work/.test(m.body)?'down':/^(Service done|Parts added|New part)|^Inspection/.test(t)?'up':'info';return m}
 function whoById(uid){if(!uid)return '';const m=team.find(x=>x.user_id===uid);if(m)return dispName(m.email);if(me&&uid===me.id)return byName();
  const none=team.filter(x=>!x.user_id);return none.length===1?dispName(none[0].email):''}
-function popMove(m,by){const box=$('#pops'),el=document.createElement('div');el.className='pop '+m.cls;
+function popNote(m,by){if(!m)return;const box=$('#pops'),el=document.createElement('div');el.className='pop '+(m.cls||'info');
  el.innerHTML=`<b>${esc(m.title)}</b>${m.body?`<span>${esc(m.body)}</span>`:''}<small>${esc([by?'by '+by:'',new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})].filter(Boolean).join(' \u00b7 '))}</small><button type="button" aria-label="Dismiss">\u2715</button>`;
  el.querySelector('button').addEventListener('click',()=>el.remove());box.append(el);while(box.children.length>4)box.firstElementChild.remove();
  setTimeout(()=>el.remove(),20000)}
+const ownDrops=new Set();
 async function save(k,id,o){
  const clean={...o,upd:Date.now()};delete clean.id;
  if(k==='log'&&!clean.by&&!D.log.some(x=>x.id===id))clean.by=byName();
- if(window.__resetDemo&&k==='trucks'){const m=moveText(clean,D.trucks.find(x=>x.id===id));if(m)popMove(m,byName())}putLocal(k,id,clean);
+ if(window.__resetDemo&&D[k]){const was=D[k].find(x=>x.id===id);popNote(noteFor(k,was?'UPDATE':'INSERT',clean,was),byName())}putLocal(k,id,clean);
  const {error}=await sb.from('shop_items').upsert({col:k,id,data:clean});
  if(error){toast('Could not save: '+error.message);loadAll()}
 }
 async function dropSilently(k,id){
+ ownDrops.add(k+':'+id);if(window.__resetDemo&&D[k])popNote(noteFor(k,'DELETE',null,D[k].find(x=>x.id===id)),byName());
  dropLocal(k,id);const {error}=await sb.from('shop_items').delete().eq('col',k).eq('id',id);
  if(error){toast('Could not update: '+error.message);loadAll()}
 }
@@ -606,7 +658,8 @@ async function loadAll(){
 function subscribe(){
  if(chan)sb.removeChannel(chan);
  chan=sb.channel('shop-items').on('postgres_changes',{event:'*',schema:'public',table:'shop_items'},p=>{
-  if(p.eventType==='UPDATE'&&p.new&&p.new.col==='trucks'&&p.new.updated_by!==(me&&me.id)){const m=moveText(p.new.data,D.trucks.find(x=>x.id===p.new.id));if(m)popMove(m,whoById(p.new.updated_by))}
+  try{if(p.eventType==='DELETE'){const o=p.old||{},k=o.col+':'+o.id;if(o.col&&D[o.col]&&!ownDrops.delete(k))popNote(noteFor(o.col,'DELETE',null,D[o.col].find(x=>x.id===o.id)),'')}
+   else if(p.new&&p.new.col&&D[p.new.col]&&p.new.updated_by!==(me&&me.id))popNote(noteFor(p.new.col,p.eventType,p.new.data,D[p.new.col].find(x=>x.id===p.new.id)),whoById(p.new.updated_by))}catch(_){}
   if(p.eventType==='DELETE'){if(p.old&&p.old.col)dropLocal(p.old.col,p.old.id)}else if(p.new&&p.new.col)putLocal(p.new.col,p.new.id,p.new.data||{})}).subscribe();
 }
 async function enter(user){
