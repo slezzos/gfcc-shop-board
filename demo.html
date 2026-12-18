@@ -189,7 +189,7 @@ tr.low .qty{color:var(--redt);font-weight:700}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td.n{text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}tr.low td:first-child{border-left:0}tr.low{border-left:5px solid var(--red);padding-left:10px}}
 </style>
   <section class="view" id="v-parts" role="tabpanel" aria-labelledby="t-parts" hidden>
-    <div class="bar"><h2>Inventory</h2><label class="chk"><input type="checkbox" id="lowOnly"> Low stock only</label><input type="search" placeholder="Search inventory" data-q aria-label="Search inventory"><button class="pri" data-add="parts">Add part</button></div>
+    <div class="bar"><h2>Inventory</h2><label class="chk"><input type="checkbox" id="lowOnly"> Low stock only</label><select id="makeF" aria-label="Show parts for"><option value="">All types</option><option>Mack</option><option>Kenworth</option><option>Power Generator</option></select><input type="search" placeholder="Search inventory" data-q aria-label="Search inventory"><button class="pri" data-add="parts">Add part</button></div>
     <div id="l-parts"></div>
   </section>
 
@@ -248,26 +248,27 @@ dialog h2{margin:0;font-size:30px;border-bottom:4px solid var(--red);padding-bot
 
 <script>
 (()=>{
-const KEY='gfccShopDemoV1',UD='users.gfcc-shop-board.netlify.app';
+const KEY='gfccShopDemoV2',UD='users.gfcc-shop-board.netlify.app';
 const pad=n=>String(n).padStart(2,'0'),ds=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const ago=h=>Date.now()-h*36e5,dOf=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 function seed(){const T=(id,unit,kind,x)=>({col:'trucks',id,data:Object.assign({unit,kind,status:'up',reason:'',since:'',eta:'',notes:''},x||{})});
 const S=(id,unit,task,due,every,miles)=>({col:'service',id,data:{unit,task,due:ds(due),every:every||'',miles:miles||'',notes:''}});
-const P=(id,name,num,fits,vendor,qty,min,ordered)=>({col:'parts',id,data:{name,num,fits,vendor,qty,min,ordered:ordered||'',notes:''}});
+const P=(id,name,num,fits,vendor,qty,min,ordered,make,price)=>({col:'parts',id,data:{name,num,fits,vendor,qty,min,ordered:ordered||'',make:make||'',price:price||'',notes:''}});
 const V=(id,name,supplies,contact)=>({col:'vendors',id,data:{name,supplies,contact:contact||'',phone:'',email:'',notes:''}});
 const L=(id,h,x)=>({col:'log',id,data:Object.assign({date:dOf(ago(h)),ts:ago(h),unit:'',work:'',kind:'repair',hours:'',cost:'',tech:'',notes:''},x)});
 return [
-T('t2','2','Mixer'),T('t3','3','Mixer'),T('t5','5','Mixer'),T('t11','11','Mixer'),
-T('t12','12','Mixer',{status:'down',reason:'Hydraulic drum motor leaking',since:dOf(ago(50)),sinceTs:ago(50)}),
-T('t13','13','Mixer'),T('t15','15','Mixer'),T('t20','20','Mixer'),
-T('t27','27','Mixer',{status:'shop',reason:'Brake job, rear axle',shopReason:'Brake job, rear axle',since:dOf(ago(30)),sinceTs:ago(30),shopTs:ago(6),notes:'At Byrum'}),
-T('tg7','G7','Mixer'),T('tg18','G18','Mixer'),T('t44','44','Dump truck'),
+T('t2','2','Mack mixer'),T('t3','3','Kenworth mixer'),T('t5','5','Mack mixer'),T('t11','11','Kenworth mixer'),
+T('t12','12','Mack mixer',{status:'down',reason:'Hydraulic drum motor leaking',since:dOf(ago(50)),sinceTs:ago(50)}),
+T('t13','13','Kenworth mixer'),T('t15','15','Mack mixer'),T('t20','20','Kenworth mixer'),
+T('t27','27','Mack mixer',{status:'shop',reason:'Brake job, rear axle',shopReason:'Brake job, rear axle',since:dOf(ago(30)),sinceTs:ago(30),shopTs:ago(6),notes:'At Byrum'}),
+T('tg7','G7','Kenworth mixer'),T('tg18','G18','Mack mixer'),T('t44','44','Dump truck'),
 S('s1','2','Oil and filter change',-3,90),S('s2','2','Grease all fittings',2,7),S('s3','3','Annual DOT inspection',10,365),
 S('s4','5','Oil and filter change',-1,90),S('s5','11','Drum roller and seal check',5),S('s6','13','Air filter replacement',0,180),
 S('s7','15','Transmission service',21,365),S('s8','27','Brake inspection',-6,180),S('s9','12','Oil and filter change',14,90),S('s10','G7','90 day service',1,90),
-P('p1','Oil filter','LF-3000','Mixers','Gabrielli',2,4),P('p2','Fuel filter','FF-5488','All trucks','Gabrielli',6,3),
-P('p3','Air filter','AF-220','Mixers','Gabrielli',3,2),P('p4','Brake shoes, rear','4707Q','Mixers','Unico',4,2),
-P('p5','15W-40 engine oil (gal)','DELO-400','All trucks','David Webber Oil',18,20,'yes'),P('p6','Tube Water Tank Sight Gauge','730032','37.25 L, 36" Head','Con-Tech',6,2),
+P('p1','Oil filter','LF-3000','Mixers','Gabrielli',2,4,'','Mack',14.95),P('p2','Fuel filter','FF-5488','All trucks','Gabrielli',6,3,'','All',18.5),
+P('p3','Air filter','AF-220','Mixers','Gabrielli',3,2,'','Kenworth',62),P('p4','Brake shoes, rear','4707Q','Mixers','Unico',4,2,'','Mack',89),
+P('p5','15W-40 engine oil (gal)','DELO-400','All trucks','David Webber Oil',18,20,'yes','All',15),P('p6','Tube Water Tank Sight Gauge','730032','37.25 L, 36" Head','Con-Tech',6,2,'','Kenworth',41),
+ P('p7','Generator oil filter','LF-691A','Shop generator','Gabrielli',3,2,'','Power Generator',11.25),
 V('v1','Gabrielli','Truck parts / truck maintenance'),V('v2','SamCo Tire','Tire repair','Mike'),V('v3','David Webber Oil','Oil'),V('v4','Unico','Truck maintenance'),V('v5','Con-Tech','Plant and truck parts'),
 L('l1',30,{unit:'G18',work:'Air leak at brake chamber',kind:'down',downFrom:dOf(ago(80)),downTo:dOf(ago(30)),downFromTs:ago(80),downToTs:ago(30),shopFromTs:ago(55),shopToTs:ago(30),shopReason:'Replace brake chamber',partNum:'BC-3030',hours:3,cost:145,tech:'Mike'}),
 L('l2',75,{unit:'5',work:'Grease all fittings',kind:'service',hours:1,tech:'Mike'}),
@@ -316,7 +317,7 @@ const ST={up:'Running',down:'Down',shop:'In shop'};
 const F={
  trucks:[['unit','Truck #','text',1],['kind','Type (make, model, mixer, dump…)','text'],['status','Status','select',0,Object.entries(ST)],['reason','What’s wrong','text'],['since','Down since','date'],['eta','Expected back','date'],['notes','Notes','textarea']],
  service:[['unit','Truck','truck',1],['task','Service','text',1],['due','Due date','date',1],['miles','Due at miles / hours','text'],['every','Repeat every (days)','number'],['notes','Notes','textarea']],
- parts:[['name','Part','text',1],['num','Part #','text'],['fits','Fits (trucks or equipment)','text'],['qty','On hand','number'],['min','Reorder at','number'],['price','Price each ($)','number'],['ordered','Status','select',0,[['','In stock / not ordered'],['yes','On order']]],['vendor','Purchase from','text'],['notes','Notes','textarea']],
+ parts:[['name','Part','text',1],['num','Part #','text'],['fits','Fits (trucks or equipment)','text'],['make','Truck type','select',0,[['','Not set'],['Mack','Mack'],['Kenworth','Kenworth'],['Power Generator','Power Generator'],['All','Fits all types']]],['qty','On hand','number'],['min','Reorder at','number'],['price','Price each ($)','number'],['ordered','Status','select',0,[['','In stock / not ordered'],['yes','On order']]],['vendor','Purchase from','text'],['notes','Notes','textarea']],
  log:[['date','Date','date',1],['unit','Truck #','text',0],['work','Work done','text',1],['partNum','Part #(s) used','text'],['kind','Type','select',0,[['repair','Repair'],['down','Downtime'],['parts','Parts added'],['service','Service'],['inspection','Inspection']]],['downFrom','Down from','date'],['downTo','Back running','date'],['hours','Labor hours','number'],['cost','Parts cost ($)','number'],['tech','Tech','text'],['notes','Notes','textarea']],
  vendors:[['name','Vendor','text',1],['supplies','What they supply','text'],['contact','Contact person','text'],['phone','Phone','tel'],['email','Email','email'],['notes','Notes (hours, location, account rep…)','textarea']]};
 const NAME={trucks:'truck',service:'service',jobs:'work order',parts:'part',log:'log entry',vendors:'vendor'};
@@ -363,9 +364,12 @@ function rService(){
  $('#l-service').innerHTML=l.length?l.map(s=>{const d=days(s.due),c=d===null?'':d<0?'over':d<=14?'soon':'';const rel=d===null?'No date':d<0?`${-d} day${d===-1?'':'s'} overdue`:d===0?'Due today':d===1?'Tomorrow':`In ${d} days`;
  return `<li class="sv ${c}"><div class="when"><b>${esc(fmt(s.due)||'—')}</b><small>${rel}</small></div><div class="what"><b>${esc(s.task)}</b><span>Truck #${esc(s.unit)}${s.miles?' · at '+esc(s.miles):''}${Number(s.every)>0?' · every '+esc(s.every)+' days':''}</span>${s.notes?`<p>${esc(s.notes)}</p>`:''}</div><div class="acts"><button class="pri" data-done="${esc(s.id)}">Done</button><button data-edit="service:${esc(s.id)}">Edit</button></div></li>`}).join(''):`<li>${empty('service')}</li>`;
 }
+const MAKE_RX={Mack:/\bmack\b/i,Kenworth:/\bkenworth\b|\bkw\b/i,'Power Generator':/generator|\bgen\b/i};
+const fitsMake=(p,m)=>!m||p.make===m||p.make==='All'||(!p.make&&!!MAKE_RX[m]&&MAKE_RX[m].test(String(p.fits||'')+' '+String(p.name||'')));
 function rParts(){
- const l=D.parts.filter(p=>(!$('#lowOnly').checked||isLow(p))&&match(p)).sort((a,b)=>isLow(b)-isLow(a)||natural(a.name,b.name));
- $('#l-parts').innerHTML=l.length?`<div class="scroll"><table class="stack"><thead><tr><th>Part</th><th>Part #</th><th>Fits</th><th>Purchase from</th><th class="n">On hand</th><th class="n">Reorder at</th><th class="n">Price each</th><th>Status</th><th></th></tr></thead><tbody>${l.map(p=>{const lo=isLow(p);return `<tr class="${lo?'low':''}"><td><b>${esc(p.name)}</b>${p.notes?`<br><small>${esc(p.notes)}</small>`:''}</td><td class="pn">${esc(p.num)}</td><td>${esc(p.fits)}</td><td>${esc(p.vendor)}</td><td class="n"><span class="qtyc"><button aria-label="One less ${esc(p.name)}" data-dec="${esc(p.id)}">−</button><span class="qty">${esc(Number(p.qty||0))}</span><button aria-label="One more ${esc(p.name)}" data-inc="${esc(p.id)}">+</button></span></td><td class="n">${esc(p.min??'')}</td><td class="n">${Number(p.price)>0?`${esc(money(p.price))}${Number(p.qty)>0?`<br><small>${esc(money(Number(p.price)*Number(p.qty)))} on hand</small>`:''}`:''}</td><td>${p.ordered==='yes'?'<span class="tag">On order</span>':lo?'<span class="tag lo">Reorder</span>':'<span class="tag">OK</span>'}</td><td><button data-edit="parts:${esc(p.id)}">Edit</button></td></tr>`}).join('')}</tbody></table></div>`:empty('parts');
+ const mk=$('#makeF').value;
+ const l=D.parts.filter(p=>(!$('#lowOnly').checked||isLow(p))&&fitsMake(p,mk)&&match(p)).sort((a,b)=>isLow(b)-isLow(a)||natural(a.name,b.name));
+ $('#l-parts').innerHTML=l.length?`<div class="scroll"><table class="stack"><thead><tr><th>Part</th><th>Part #</th><th>Fits</th><th>Purchase from</th><th class="n">On hand</th><th class="n">Reorder at</th><th class="n">Price each</th><th>Status</th><th></th></tr></thead><tbody>${l.map(p=>{const lo=isLow(p);return `<tr class="${lo?'low':''}"><td><b>${esc(p.name)}</b>${p.notes?`<br><small>${esc(p.notes)}</small>`:''}</td><td class="pn">${esc(p.num)}</td><td>${p.make?`<span class="tag">${esc(p.make==='All'?'All types':p.make)}</span>${p.fits?'<br>':''}`:''}${esc(p.fits)}</td><td>${esc(p.vendor)}</td><td class="n"><span class="qtyc"><button aria-label="One less ${esc(p.name)}" data-dec="${esc(p.id)}">−</button><span class="qty">${esc(Number(p.qty||0))}</span><button aria-label="One more ${esc(p.name)}" data-inc="${esc(p.id)}">+</button></span></td><td class="n">${esc(p.min??'')}</td><td class="n">${Number(p.price)>0?`${esc(money(p.price))}${Number(p.qty)>0?`<br><small>${esc(money(Number(p.price)*Number(p.qty)))} on hand</small>`:''}`:''}</td><td>${p.ordered==='yes'?'<span class="tag">On order</span>':lo?'<span class="tag lo">Reorder</span>':'<span class="tag">OK</span>'}</td><td><button data-edit="parts:${esc(p.id)}">Edit</button></td></tr>`}).join('')}</tbody></table></div>`:(mk&&D.parts.length?`<div class="empty">No parts set for ${esc(mk)}${$('#lowOnly').checked||q?' that match':''}. Edit a part and pick its Truck type to add it here.</div>`:empty('parts'));
 }
 function rJobs(){
  const pr={high:0,normal:1,low:2};
@@ -412,6 +416,8 @@ addEventListener('hashchange',()=>show(location.hash.slice(1)));
 show(location.hash.slice(1));
 document.querySelectorAll('[data-q]').forEach(i=>i.addEventListener('input',()=>{q=i.value.trim().toLowerCase();render()}));
 $('#downOnly').addEventListener('change',rTrucks);$('#lowOnly').addEventListener('change',rParts);
+try{const v=localStorage.getItem('shopPartsMake');if(v&&[...$('#makeF').options].some(o=>o.value===v))$('#makeF').value=v}catch(_){}
+$('#makeF').addEventListener('change',()=>{try{localStorage.setItem('shopPartsMake',$('#makeF').value)}catch(_){}rParts()});
 try{const v=localStorage.getItem('shopLogRange');if(v&&$('#logRange option[value="'+v+'"]'))$('#logRange').value=v}catch(_){}
 $('#logUnitChip').addEventListener('click',()=>{logUnit='';rLog()});
 $('#logRange').addEventListener('change',()=>{try{localStorage.setItem('shopLogRange',$('#logRange').value)}catch(_){}rLog()});
@@ -455,7 +461,7 @@ function open(k,id){
  const f=F[k].map(([n,l,t,req,opts])=>{if(hidden(n))return '';const v=cur.o[n]??(id?'':(defs[n]??''));const a=`name="${n}" id="f-${n}"${req?' required':''}`;
   const inp=t==='truck'?`<select ${a}><option value="">Choose a truck</option>${[...new Set([...D.trucks.map(x=>String(x.unit)),...(v?[String(v)]:[])])].sort(natural).map(u=>`<option value="${esc(u)}"${String(v)===u?' selected':''}>Truck #${esc(u)}${(D.trucks.find(x=>String(x.unit)===u)||{}).kind?' · '+esc(D.trucks.find(x=>String(x.unit)===u).kind):''}</option>`).join('')}</select>`:t==='select'?`<select ${a}>${opts.map(([ov,ol])=>`<option value="${esc(ov)}"${String(v)===ov?' selected':''}>${esc(ol)}</option>`).join('')}</select>`:t==='textarea'?`<textarea ${a}>${esc(v)}</textarea>`:`<input type="${t}" ${a} value="${esc(v)}"${t==='number'?' inputmode="decimal" min="0" step="any"':''}>`;
   return `<label class="fld" for="f-${n}"><span>${esc(l)}${req?' *':''}</span>${inp}</label>`});
- const pairs={trucks:[['since','eta']],service:[['due','every']],jobs:[['priority','status'],['opened','tech']],parts:[['qty','min'],['price','ordered'],['num','vendor']],log:[['date','kind'],['downFrom','downTo'],['hours','cost']],vendors:[['phone','email']]}[k];
+ const pairs={trucks:[['since','eta']],service:[['due','every']],jobs:[['priority','status'],['opened','tech']],parts:[['qty','min'],['price','ordered'],['num','vendor'],['fits','make']],log:[['date','kind'],['downFrom','downTo'],['hours','cost']],vendors:[['phone','email']]}[k];
  let html=f.join('');
  for(const[a,b]of pairs){const ia=F[k].findIndex(x=>x[0]===a),ib=F[k].findIndex(x=>x[0]===b);if(!f[ia]||!f[ib])continue;html=html.replace(f[ib],'').replace(f[ia],`<div class="two">${f[ia]}${f[ib]}</div>`)}
  $('#fields').innerHTML=html+(k==='parts'?`<p class="tn pcalc" id="pCalc" aria-live="polite"></p><datalist id="vendorList">${D.vendors.map(v=>`<option value="${esc(v.name)}">`).join('')}</datalist>`:'');if(k==='parts'){$('#f-vendor').setAttribute('list','vendorList');const c=()=>pCalc(cur.o);$('#f-qty').addEventListener('input',c);$('#f-price').addEventListener('input',c);c()}
