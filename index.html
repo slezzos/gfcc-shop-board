@@ -6,6 +6,7 @@
 <title>Shop board</title>
 <meta name="description" content="Shop board for trucks, service, work orders, inventory, history and vendors.">
 <meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#0b0b0b"><meta name="apple-mobile-web-app-title" content="Shop board">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -54,7 +55,7 @@ body.locked .tabs,body.locked main{display:none}body:not(.locked) #gate{display:
   <div class="brand">
     <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="#d71920"/><path d="M27.5 10.5a7 7 0 0 0-8.6 8.9L10.6 27.7a3 3 0 1 0 4.2 4.2l8.3-8.3a7 7 0 0 0 8.9-8.6l-4.3 4.3-3.8-.9-.9-3.8z" fill="#fff"/></svg>
     <h1>Shop board</h1>
-    <div class="me" id="meBar" hidden><span id="who"></span><button id="teamBtn" hidden>Team</button><button id="outBtn">Sign out</button></div>
+    <div class="me" id="meBar" hidden><span id="who"></span><button id="alertBtn">Alerts</button><button id="teamBtn" hidden>Team</button><button id="outBtn">Sign out</button></div>
     <p>Trucks down, service coming up, and parts on the shelf, in one place for the shop.</p>
   </div>
   <nav class="tabs" role="tablist" aria-label="Board sections">
@@ -253,6 +254,12 @@ dialog.wide{width:min(680px,96vw)}.ihead{display:flex;align-items:center;justify
 <label class="fld"><span>Other notes</span><textarea id="iNotes" placeholder="Anything else the next person should know"></textarea></label>
 <div class="gmsg" id="iMsg" role="status"></div>
 <div class="dacts"><button type="button" id="iSkip">Skip</button><span class="sp"></span><button type="submit" class="pri" id="iSave">Save inspection</button></div></form></dialog>
+<dialog id="adlg"><div style="padding:20px 22px;display:grid;gap:12px"><h2>Alerts</h2>
+<p class="tn" style="margin:0">At 5 AM, this phone gets an alert when a truck has service due within the next 5 days. Each service alerts once, so there’s nothing on days with nothing new.</p>
+<p id="aState" style="margin:0;font-weight:600"></p>
+<ol id="aIos" class="tn" hidden style="margin:0;padding-left:20px"><li>In Safari, tap the Share button.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open the board from the new icon, sign in, and tap <b>Alerts</b> again.</li></ol>
+<div class="dacts"><button type="button" id="aOn" class="pri" hidden>Turn on alerts</button><button type="button" id="aTest" hidden>Send a test alert</button><button type="button" id="aOff" class="del" hidden>Turn off</button><span class="sp"></span><button type="button" id="aClose">Close</button></div>
+<div class="gmsg" id="aMsg" role="status"></div></div></dialog>
 <dialog id="rdlg"><form id="rf" style="padding:20px 22px;display:grid;gap:12px"><h2 id="rTitle">Send to the shop</h2>
 <label class="fld"><span>Reason</span><textarea id="rText" placeholder="What needs to be done?" style="min-height:110px"></textarea></label>
 <div id="rSvc" class="rsvc" hidden></div>
@@ -553,6 +560,44 @@ async function teamCall(body){const {data,error}=await sb.functions.invoke('shop
 const tmsg=(t,err)=>{const m=$('#tMsg');m.textContent=t;m.classList.toggle('err',!!err)};
 function rTeam(){const mine=(me.email||'').toLowerCase();$('#tlist').innerHTML=team.map(m=>{const u=!!m.username;return `<li data-e="${esc(m.email)}"><span><b>${esc(m.username||m.email)}</b> <small>${m.role==='owner'?'Owner':'Member'}</small></span>${m.email===mine?'<small>You</small>':`${u?`<button type="button" data-pw="${esc(m.email)}">Reset password</button>`:''}<button type="button" class="del" data-rm="${esc(m.email)}">Remove</button>`}</li>`}).join('')}
 async function reloadTeam(){const {data}=await sb.from('shop_members').select('email,role,username').order('role',{ascending:false}).order('email');team=data||team;rTeam()}
+// ---- Phone alerts: service due within 5 days, sent at 5 AM ----
+const VAPID='BEHeMBKJcKUtAZq70dkU1u-Ma-1Qq5oIAGUebE_1_7uHXOULnwilTexmhE6SPsqRL_G_6RYp-ukBQMRvgo2rA_s';
+const pushOk='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let swReg=null;
+if('serviceWorker' in navigator&&!window.__resetDemo)navigator.serviceWorker.register('sw.js').then(r=>{swReg=r}).catch(()=>{});
+const b64u=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
+const aMsg=(t,err)=>{const m=$('#aMsg');m.textContent=t;m.classList.toggle('err',!!err)};
+async function curSub(){if(!pushOk)return null;const r=swReg||await navigator.serviceWorker.getRegistration();return r?await r.pushManager.getSubscription():null}
+async function rAlerts(){
+ const st=$('#aState');for(const x of['#aOn','#aOff','#aTest','#aIos'])$(x).hidden=true;
+ if(window.__resetDemo){st.textContent='This is the demo, so phone alerts are off here. Turn them on from your real shop board.';return}
+ if(isIOS&&!standalone){st.textContent='On iPhone, alerts only work when the board is opened from its Home Screen icon.';$('#aIos').hidden=false;return}
+ if(!pushOk){st.textContent='This browser can\u2019t show alerts. Use Chrome on Android, or the Home Screen icon on iPhone.';return}
+ if(Notification.permission==='denied'){st.textContent='Notifications are blocked for the board on this phone. Allow them in the phone\u2019s settings, then come back here.';return}
+ const s=await curSub().catch(()=>null);
+ if(s){st.textContent='Alerts are on for this phone.';$('#aOff').hidden=$('#aTest').hidden=false}else{st.textContent='Alerts are off for this phone.';$('#aOn').hidden=false}
+}
+$('#alertBtn').addEventListener('click',()=>{aMsg('');$('#adlg').showModal();rAlerts()});
+$('#aClose').addEventListener('click',()=>$('#adlg').close());
+$('#aOn').addEventListener('click',async()=>{const b=$('#aOn');b.disabled=true;aMsg('Turning on\u2026');
+ try{
+  const p=await Notification.requestPermission();
+  if(p!=='granted'){aMsg('Alerts need permission to show notifications. Tap Allow when the phone asks.',true);return}
+  const r=swReg||await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;
+  const s=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+  const j=s.toJSON();
+  const {error}=await sb.from('shop_push_subs').upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,ua:navigator.userAgent.slice(0,200)});
+  if(error){await s.unsubscribe().catch(()=>{});aMsg('Could not turn alerts on: '+error.message,true);return}
+  aMsg('Alerts are on. Tap Send a test alert to check.');
+ }catch(e){aMsg('Could not turn alerts on: '+(e&&e.message||e),true)}
+ finally{b.disabled=false;rAlerts()}});
+$('#aOff').addEventListener('click',async()=>{const s=await curSub().catch(()=>null);if(s){await sb.from('shop_push_subs').delete().eq('endpoint',s.endpoint);await s.unsubscribe().catch(()=>{})}aMsg('Alerts are off for this phone.');rAlerts()});
+$('#aTest').addEventListener('click',async()=>{aMsg('Sending\u2026');
+ const {data,error}=await sb.functions.invoke('shop-push',{body:{action:'test'}});
+ if(error||!data||!data.sent)aMsg('The test did not go out'+(data&&data.error?': '+data.error:error?': '+error.message:'.'),true);
+ else aMsg('Test sent. It should show on this phone in a few seconds.')});
 $('#teamBtn').addEventListener('click',()=>{tmsg('');rTeam();$('#tdlg').showModal();reloadTeam()});
 $('#tClose').addEventListener('click',()=>$('#tdlg').close());
 $('#tf').addEventListener('submit',async e=>{e.preventDefault();const username=$('#tUser').value.trim().toLowerCase(),password=$('#tPass').value;
