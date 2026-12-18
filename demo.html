@@ -414,7 +414,7 @@ function rLog(){
  const hrs=l.reduce((s,x)=>s+(Number(x.hours)||0),0),cost=l.reduce((s,x)=>s+(Number(x.cost)||0),0),sms=l.reduce((s,x)=>s+(x.shopFromTs&&x.shopToTs?Math.max(0,x.shopToTs-x.shopFromTs):0),0),dms=l.reduce((s,x)=>s+(x.downFromTs&&x.downToTs?Math.max(0,x.downToTs-x.downFromTs):(downDays(x)||0)*864e5),0);
  $('#logsum').innerHTML=l.length?`<span><b>${l.length}</b>${q?'matching ':''}entries</span><span><b>${esc(hrs.toLocaleString(undefined,{maximumFractionDigits:1}))}</b>labor hours</span><span><b>${esc(cost.toLocaleString(undefined,{style:'currency',currency:'USD'}))}</b>parts cost</span><span><b>${dms?esc(durText(1,1+dms)):'0 days'}</b>total downtime</span>${sms?`<span><b>${esc(durText(1,1+sms))}</b>in the shop</span>`:''}`:'';
  const show=l.slice(0,300);
- $('#l-log').innerHTML=l.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Truck #</th><th>Work done</th><th>Type</th><th>Time down</th><th class="n">Hours</th><th class="n">Parts $</th><th>Tech</th><th></th></tr></thead><tbody>${show.map(x=>`<tr><td style="white-space:nowrap">${esc(fmtDT(x.date,x.ts))}</td><td><b>${esc(x.unit)}</b></td><td>${esc(x.work)}${x.shopReason&&x.shopReason!==x.work?`<br><small>Shop: ${esc(x.shopReason)}</small>`:''}${x.partNum?`<br><small>Part # ${esc(x.partNum)}</small>`:''}${x.notes?`<br><small>${esc(x.notes)}</small>`:''}</td><td><span class="kd">${esc({repair:'Repair',down:'Downtime',parts:'Parts added',service:'Service',inspection:'Inspection'}[x.kind]||'')}</span></td><td style="white-space:nowrap">${downText(x)}</td><td class="n">${x.hours===''||x.hours==null?'':esc(x.hours)}</td><td class="n">${x.cost===''||x.cost==null?'':esc(Number(x.cost).toLocaleString(undefined,{style:'currency',currency:'USD'}))}</td><td>${esc(x.tech)}</td><td><button data-edit="log:${esc(x.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div>${l.length>300?'<p class="tn">Showing the latest 300. Search by truck # to narrow down.</p>':''}`:empty('log');
+ $('#l-log').innerHTML=l.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Truck #</th><th style="min-width:200px">Work done</th><th>Type</th><th>Time down</th><th class="n">Hours</th><th class="n">Parts $</th><th>Entered by</th><th>Tech</th><th></th></tr></thead><tbody>${show.map(x=>`<tr><td style="white-space:nowrap">${esc(fmtDT(x.date,x.ts))}</td><td><b>${esc(x.unit)}</b></td><td>${esc(x.work)}${x.shopReason&&x.shopReason!==x.work?`<br><small>Shop: ${esc(x.shopReason)}</small>`:''}${x.partNum?`<br><small>Part # ${esc(x.partNum)}</small>`:''}${x.notes?`<br><small>${esc(x.notes)}</small>`:''}</td><td><span class="kd">${esc({repair:'Repair',down:'Downtime',parts:'Parts added',service:'Service',inspection:'Inspection'}[x.kind]||'')}</span></td><td style="white-space:nowrap">${downText(x)}</td><td class="n">${x.hours===''||x.hours==null?'':esc(x.hours)}</td><td class="n">${x.cost===''||x.cost==null?'':esc(Number(x.cost).toLocaleString(undefined,{style:'currency',currency:'USD'}))}</td><td>${esc(x.by||'')}</td><td>${esc(x.tech)}</td><td><button data-edit="log:${esc(x.id)}">Edit</button></td></tr>`).join('')}</tbody></table></div>${l.length>300?'<p class="tn">Showing the latest 300. Search by truck # to narrow down.</p>':''}`:empty('log');
 }
 function rVendors(){
  const l=D.vendors.filter(match).sort((a,b)=>natural(a.name,b.name));
@@ -450,7 +450,8 @@ $('#undo').addEventListener('click',()=>{if(undoFn)undoFn();undoFn=null;$('#toas
 function putLocal(k,id,data){if(!D[k])return;const i=D[k].findIndex(x=>x.id===id),r={...data,id};i<0?D[k].push(r):D[k][i]=r;render()}
 function dropLocal(k,id){if(!D[k])return;D[k]=D[k].filter(x=>x.id!==id);render()}
 async function save(k,id,o){
- const clean={...o,upd:Date.now()};delete clean.id;putLocal(k,id,clean);
+ const clean={...o,upd:Date.now()};delete clean.id;
+ if(k==='log'&&!clean.by&&!D.log.some(x=>x.id===id))clean.by=byName();putLocal(k,id,clean);
  const {error}=await sb.from('shop_items').upsert({col:k,id,data:clean});
  if(error){toast('Could not save: '+error.message);loadAll()}
 }
@@ -532,7 +533,7 @@ $('#if').addEventListener('submit',e=>{e.preventDefault();
  const fix=items.filter(x=>x.val==='fix'),na=items.filter(x=>x.val==='na'),driver=$('#iDriver').value.trim(),miles=$('#iMiles').value.trim(),other=$('#iNotes').value.trim(),now=Date.now();
  const notes=[miles?'Mileage '+miles:'',driver?'Driver: '+driver:'',fix.length?'Needs work: '+fix.map(x=>x.name+(x.note?' ('+x.note+')':'')).join(', '):'',items.some(x=>x.val==='ok')?(fix.length||na.length||open.length?'OK: ':'All OK: ')+items.filter(x=>x.val==='ok').map(x=>x.name).join(', '):'',na.length?'N/A: '+na.map(x=>x.name).join(', '):'',open.length?'Not checked: '+open.map(x=>x.name).join(', '):'',other?'Notes: '+other:''].filter(Boolean).join(' · ');
  const work=(iFor.length?`Inspection after ${iFor.join(', ')}`:'Truck inspection')+(fix.length?` \u2014 ${fix.length} item${fix.length>1?'s':''} need${fix.length>1?'':'s'} work`:open.length?'':' \u2014 all OK');
- save('log',newId(),{date:today(),ts:now,unit:iUnit,work,kind:'inspection',hours:'',cost:'',tech:me?nameOf(me.email):'',partNum:'',notes,insp:{driver,miles,items,service:iFor,other}});
+ save('log',newId(),{date:today(),ts:now,unit:iUnit,work,kind:'inspection',hours:'',cost:'',tech:byName(),partNum:'',notes,insp:{driver,miles,items,service:iFor,other}});
  $('#idlg').close();toast(`Inspection for Truck #${iUnit} saved to History`+(fix.length?`. ${fix.length} item${fix.length>1?'s':''} need${fix.length>1?'':'s'} work.`:'.'));
 });
 let rTruck=null,rMode='shop';
@@ -569,6 +570,8 @@ const sb=window.supabase.createClient(SB_URL,SB_KEY);
 let me=null,team=[],chan=null;
 const UDOM='users.gfcc-shop-board.netlify.app';
 const nameOf=e=>{e=String(e||'');return e.endsWith('@'+UDOM)?e.slice(0,-UDOM.length-1):e};
+// Name shown in History's Entered by column. The owner shows as Joe.
+const byName=()=>{const e=String(me&&me.email||'').toLowerCase();return e==='jgreco@g2readymix.com'?'Joe':nameOf(e)};
 const toLogin=v=>{v=v.trim();return v.includes('@')?v:v.toLowerCase()+'@'+UDOM};
 const gate=w=>{document.body.classList.add('locked');for(const x of['gLogin','gNew','gDenied','gWait'])$('#'+x).hidden=x!==w;$('#meBar').hidden=w!=='gDenied'};
 const gmsg=(t,err)=>{const m=$('#gMsg');m.textContent=t;m.classList.toggle('err',!!err)};
